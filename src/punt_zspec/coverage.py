@@ -15,12 +15,13 @@ from typing import Protocol, Self, final
 
 from punt_zspec.types import CheckResult, CheckStatus, OperationCoverage
 
-# The census probcli prints under "Coverage:" when -coverage is passed. One
-# bracketed line: state totals, then COVERED_OPERATIONS (n) and
-# UNCOVERED_OPERATIONS (m), each headline followed by exactly the number of
-# comma-separated entries it declares.
-_CENSUS_RE = re.compile(r"\[STATES \(\d+\),[^\]]*\]")
-_HEADLINE_RE = re.compile(r"(?:UN)?COVERED_OPERATIONS \(\d+\)")
+# The census probcli prints under "Coverage Information:" when -coverage is
+# passed: a CATEGORY/HITS table of state totals, then a COVERED_OPERATIONS
+# headline and an UNCOVERED_OPERATIONS headline, each followed by exactly the
+# number of "Name value" entry lines it declares — a digit count for a covered
+# operation, "-" for one that never fired.
+_COVERAGE_MARKER = "Coverage Information:"
+_HEADLINE_RE = re.compile(r"(?:UN)?COVERED_OPERATIONS \d+")
 
 _COVERED = "COVERED_OPERATIONS"
 _UNCOVERED = "UNCOVERED_OPERATIONS"
@@ -89,62 +90,75 @@ class CoverageCensus:
     @classmethod
     def locate(cls, text: str) -> Coverage:
         """Return the census in one run's output, or why there is none to read."""
-        found = _CENSUS_RE.search(text)
-        if found is None:
+        marker = text.find(_COVERAGE_MARKER)
+        if marker == -1:
             # State only what was observed. A run can lack a census because it
             # was never asked, or because it died before printing one, and the
             # census cannot tell which — the check that classifies the run
             # carries the cause on its own line.
             return UnreadableCoverage("probcli printed no coverage census")
-        return cls.read(found.group(0))
+        return cls.read(text[marker:])
 
     @classmethod
-    def read(cls, census: str) -> Coverage:
-        """Return the census parsed from probcli's bracketed coverage line."""
-        tokens = census.removeprefix("[").removesuffix("]").split(",")
+    def read(cls, table: str) -> Coverage:
+        """Return the census parsed from probcli's coverage table."""
+        lines = list(map(str.strip, table.splitlines()))
         try:
-            fired = tuple(cls._entry(t) for t in cls._section(tokens, _COVERED))
-            idle = tuple(
-                OperationCoverage(name=name, times_fired=0)
-                for name in cls._section(tokens, _UNCOVERED)
-            )
+            fired = tuple(cls._entry(line) for line in cls._section(lines, _COVERED))
+            idle = tuple(cls._entry(line) for line in cls._section(lines, _UNCOVERED))
         except ValueError as exc:
             return UnreadableCoverage(str(exc))
         return cls(fired + idle)
 
     @staticmethod
-    def _section(tokens: list[str], headline: str) -> list[str]:
-        """Return a headline's entries, checked against the length it declares.
+    def _headline(lines: list[str], headline: str) -> tuple[int, int]:
+        """Return a headline's line index and the entry count it declares."""
+        for index, line in enumerate(lines):
+            declared = re.fullmatch(rf"{headline} (\d+)", line)
+            if declared is not None:
+                return index, int(declared.group(1))
+        msg = f"probcli's coverage census has no {headline}"
+        raise ValueError(msg)
+
+    @classmethod
+    def _section(cls, lines: list[str], headline: str) -> list[str]:
+        """Return a headline's entry lines, checked against the count it declares.
 
         A headline declaring more entries than it lists means the line was
         truncated or the format moved; either way the census is unreadable, and
         a short list must never be read as full coverage.
         """
-        for index, token in enumerate(tokens):
-            declared = re.fullmatch(rf"{headline} \((\d+)\)", token)
-            if declared is None:
-                continue
-            entries = list(
-                takewhile(lambda t: not _HEADLINE_RE.fullmatch(t), tokens[index + 1 :])
+        index, declared = cls._headline(lines, headline)
+        entries = list(
+            takewhile(
+                lambda ln: bool(ln) and not _HEADLINE_RE.fullmatch(ln),
+                lines[index + 1 :],
             )
-            if len(entries) != int(declared.group(1)):
-                msg = (
-                    f"{headline} declares {declared.group(1)} entries "
-                    f"but lists {len(entries)}"
-                )
-                raise ValueError(msg)
-            return entries
-        msg = f"probcli's coverage census has no {headline}"
-        raise ValueError(msg)
+        )
+        if len(entries) != declared:
+            msg = f"{headline} declares {declared} entries but lists {len(entries)}"
+            raise ValueError(msg)
+        return entries
 
     @staticmethod
-    def _entry(token: str) -> OperationCoverage:
-        """Return one ``Name:count`` census entry as an OperationCoverage."""
-        name, separator, count = token.partition(":")
-        if not separator or not count.isdigit():
-            msg = f"unreadable coverage entry: {token}"
+    def _parse_value(value: str) -> int | None:
+        """Return a census entry's fire count, or None if it isn't one.
+
+        ``-`` is probcli's own sentinel for "never fired".
+        """
+        if value == "-":
+            return 0
+        return int(value) if value.isdigit() else None
+
+    @classmethod
+    def _entry(cls, line: str) -> OperationCoverage:
+        """Return one ``Name value`` census entry as an OperationCoverage."""
+        name, separator, value = line.rpartition(" ")
+        times_fired = cls._parse_value(value) if separator else None
+        if times_fired is None:
+            msg = f"unreadable coverage entry: {line}"
             raise ValueError(msg)
-        return OperationCoverage(name=name, times_fired=int(count))
+        return OperationCoverage(name=name, times_fired=times_fired)
 
     @property
     def operations(self) -> tuple[OperationCoverage, ...]:

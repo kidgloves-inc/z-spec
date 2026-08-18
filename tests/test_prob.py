@@ -164,7 +164,7 @@ def test_run_animate_reports_the_census_it_was_given(tmp_path: Path) -> None:
         report = run_animate(_spec(tmp_path), _BINARY)
 
     counts = {op.name: op.times_fired for op in report.operations}
-    assert counts["ChangeCollection"] == 6
+    assert counts["ChangeCollection"] == 4
     assert counts["ClearHighlight"] == 0
     assert not report.ok  # ClearHighlight never fired
 
@@ -215,7 +215,7 @@ def test_run_model_check_fails_on_a_counter_example(tmp_path: Path) -> None:
 
 def test_run_model_check_fails_when_no_census_was_printed(tmp_path: Path) -> None:
     """A run whose output carries no census answered nothing, so nothing is covered."""
-    censusless = _MODEL_CHECK_COVERED.split("Coverage:")[0]
+    censusless = _MODEL_CHECK_COVERED.split("Coverage Information:")[0]
     mock = _mock_run({"-init": _INIT, "-model_check": censusless})
     with patch("subprocess.run", side_effect=mock):
         report = run_model_check(_spec(tmp_path), _BINARY)

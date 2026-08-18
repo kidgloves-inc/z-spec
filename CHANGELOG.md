@@ -8,6 +8,22 @@ All notable changes to this project will be documented in this file.
 
 - **Static gate against the manifest bug that broke plugin load in 0.18.0–0.19.0.** `tests/test_plugin_manifest.py` reads `plugin/.claude-plugin/plugin.json` and refuses any spelling of `hooks/hooks.json` in the `hooks` field whenever `plugin/hooks/hooks.json` exists on disk — the exact invariant Claude Code enforces at plugin load. Runs as part of `make check` in milliseconds, needs no `claude` CLI or subprocess. Verified positive (passes on the current fixed manifest) and negative (fails with a clear message when the bad `"hooks": "./hooks/hooks.json"` line is reintroduced). Closes the invisible-bug window that let #106 ship — if anyone re-adds the field, CI fails before the release ever runs.
 
+### Fixed
+
+- **The coverage check always failed against probcli 1.16.0** --- probcli
+  replaced its single-line bracketed `-coverage` census
+  (`[STATES (n),...,COVERED_OPERATIONS (m) Name:count,...]`) with a
+  multi-line `Coverage Information:` table (`COVERED_OPERATIONS <n>` /
+  `UNCOVERED_OPERATIONS <m>` headlines, each followed by that many `Name
+  count` or `Name -` lines). `punt_zspec.coverage` still parsed the old
+  bracketed format, so every `model_check`/`animate` report's `coverage`
+  check failed with "probcli printed no coverage census" and the whole
+  report read `ok: false` even when the run found no counterexample and
+  every operation fired. Every captured transcript in
+  `tests/fixtures/probcli/` was re-recorded against a live probcli 1.16.0
+  run. `probcli_version` reporting `"unknown"` is unrelated and expected ---
+  no run in this repository passes `-version`.
+
 ## [0.19.1] - 2026-08-23
 
 ### Changed

@@ -78,7 +78,10 @@ def test_animate_census_is_read_too() -> None:
     coverage = _output("animate.out").coverage()
 
     assert [op.name for op in coverage.operations if not op.covered] == [
-        "ClearHighlight"
+        "ClearHighlight",
+        "CloseDetail",
+        "HighlightResult",
+        "SelectResult",
     ]
 
 
@@ -103,9 +106,9 @@ def test_a_run_that_never_asked_reports_a_failed_check(fixture: str) -> None:
 def test_a_census_shorter_than_it_declares_is_unreadable() -> None:
     """A truncated list must not be read as full coverage."""
     truncated = (
-        "[STATES (5),total:5,TOTAL_TRANSITIONS,17,"
-        "COVERED_OPERATIONS (5),AcceptWithdraw:6,INITIALISATION:1,"
-        "UNCOVERED_OPERATIONS (0)]"
+        "STATES 5\ntotal 5\nTOTAL_TRANSITIONS 17\n"
+        "COVERED_OPERATIONS 5\nAcceptWithdraw 6\nINITIALISATION 1\n"
+        "UNCOVERED_OPERATIONS 0\n"
     )
     coverage = CoverageCensus.read(truncated)
 
@@ -116,9 +119,9 @@ def test_a_census_shorter_than_it_declares_is_unreadable() -> None:
 
 def test_an_uncovered_headline_that_overstates_itself_is_unreadable() -> None:
     overstated = (
-        "[STATES (5),total:5,TOTAL_TRANSITIONS,17,"
-        "COVERED_OPERATIONS (1),AcceptWithdraw:6,"
-        "UNCOVERED_OPERATIONS (2),Freeze]"
+        "STATES 5\ntotal 5\nTOTAL_TRANSITIONS 17\n"
+        "COVERED_OPERATIONS 1\nAcceptWithdraw 6\n"
+        "UNCOVERED_OPERATIONS 2\nFreeze -\n"
     )
     coverage = CoverageCensus.read(overstated)
 
@@ -126,11 +129,11 @@ def test_an_uncovered_headline_that_overstates_itself_is_unreadable() -> None:
     assert "declares 2 entries but lists 1" in coverage.check().detail
 
 
-def test_an_entry_without_a_count_is_unreadable() -> None:
+def test_an_entry_without_a_value_is_unreadable() -> None:
     malformed = (
-        "[STATES (5),total:5,TOTAL_TRANSITIONS,17,"
-        "COVERED_OPERATIONS (1),AcceptWithdraw,"
-        "UNCOVERED_OPERATIONS (0)]"
+        "STATES 5\ntotal 5\nTOTAL_TRANSITIONS 17\n"
+        "COVERED_OPERATIONS 1\nAcceptWithdraw\n"
+        "UNCOVERED_OPERATIONS 0\n"
     )
     coverage = CoverageCensus.read(malformed)
 
@@ -139,7 +142,7 @@ def test_an_entry_without_a_count_is_unreadable() -> None:
 
 
 def test_a_census_with_no_covered_headline_is_unreadable() -> None:
-    coverage = CoverageCensus.read("[STATES (5),total:5,UNCOVERED_OPERATIONS (0)]")
+    coverage = CoverageCensus.read("STATES 5\ntotal 5\nUNCOVERED_OPERATIONS 0\n")
 
     assert isinstance(coverage, UnreadableCoverage)
     assert "no COVERED_OPERATIONS" in coverage.check().detail
