@@ -12,6 +12,7 @@ from punt_zspec.commands.check import CheckCommand
 from punt_zspec.commands.disable import DisableCommand
 from punt_zspec.commands.doctor import DoctorCommand
 from punt_zspec.commands.enable import EnableCommand
+from punt_zspec.commands.export_traces import ExportTracesCommand
 from punt_zspec.commands.model_check import ModelCheckCommand
 from punt_zspec.commands.partition import PartitionCommand
 from punt_zspec.commands.picker import PickerCommand
@@ -47,6 +48,7 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability("animate", AnimateCommand, "animate", "animate"),
     Capability("model-check", ModelCheckCommand, "model-check", "model_check"),
     Capability("verify", VerifyCommand, "verify", "verify"),
+    Capability("export-traces", ExportTracesCommand, "export-traces", "export_traces"),
     Capability("report", ReportCommand, "report", "get_report"),
     Capability("doctor", DoctorCommand, "doctor", "doctor"),
     Capability("partition", PartitionCommand, "partition", "save_partition_report"),

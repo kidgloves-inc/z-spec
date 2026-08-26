@@ -686,3 +686,28 @@ def test_verify_tool_passes_record_through(tmp_path: Path) -> None:
         verify(str(tex), record=True)
 
     assert seen == [True]
+
+
+def test_export_traces_tool_passes_out_through(tmp_path: Path) -> None:
+    """An empty ``out`` means "beside the spec", which is None to the command.
+
+    Passing the empty string on would put the export in the process's working
+    directory, which for every plugin user is the z-spec checkout rather than
+    their own repo.
+    """
+    from punt_zspec.server import export_traces
+
+    tex = tmp_path / "spec.tex"
+    tex.write_text("% prose\n\\documentclass{article}\n", encoding="utf-8")
+    seen: list[Any] = []
+
+    class _Stub:
+        def run(self, _spec: Path, out: Any = None) -> Any:
+            seen.append(out)
+            return CommandResult.ok(_EMPTY_REPORT)
+
+    with patch("punt_zspec.commands.export_traces.ExportTracesCommand", _Stub):
+        export_traces(str(tex))
+        export_traces(str(tex), out=str(tmp_path))
+
+    assert seen == [None, tmp_path]

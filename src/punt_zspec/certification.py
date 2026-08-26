@@ -63,7 +63,7 @@ class CertifiedCounts:
     @classmethod
     def parse(cls, value: str) -> Self:
         """Return the counts a ``certified:`` value states, or raise."""
-        counts, prose = _split_prose(value)
+        counts, prose = cls._split_prose(value)
         found = _COUNTS.match(counts)
         if found is None:
             msg = (
@@ -77,6 +77,12 @@ class CertifiedCounts:
             operations=int(found.group(3)),
             prose=prose.strip(),
         )
+
+    @staticmethod
+    def _split_prose(value: str) -> tuple[str, str]:
+        """Return a value's counts and prose, either side of the ``--``."""
+        parts = _PROSE_SPLIT.split(value, maxsplit=1)
+        return parts[0].strip(), parts[1].strip() if len(parts) > 1 else ""
 
     def render(self, stamp: str) -> str:
         """Return this claim as a ``certified:`` line carrying ``stamp``.
@@ -164,9 +170,3 @@ def _consume(tokens: list[str], index: int, arity: int, *, digits: bool) -> int:
         msg = f"certify: {flag} takes a number, not {args[0]!r}"
         raise DirectiveError(msg)
     return index + 1 + arity
-
-
-def _split_prose(value: str) -> tuple[str, str]:
-    """Return a ``certified:`` value's counts and prose, either side of the ``--``."""
-    parts = _PROSE_SPLIT.split(value, maxsplit=1)
-    return parts[0].strip(), parts[1].strip() if len(parts) > 1 else ""

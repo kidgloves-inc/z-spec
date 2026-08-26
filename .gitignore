@@ -255,6 +255,15 @@ Lux_Display.ini
 *.partition.json
 *.audit.json
 
+# Z-spec trace exports (generated artifacts). The captured fixture under
+# tests/fixtures/probcli/traces/ is a committed record of a real run and is
+# re-included below; everything else here is output of `z-spec export-traces`.
+examples/*.saved
+examples/*.states/
+*.states.jsonl
+*.transitions.jsonl
+!tests/fixtures/probcli/traces/**
+
 # Python
 __pycache__/
 *.pyc

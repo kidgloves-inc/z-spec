@@ -1,0 +1,44 @@
+spec_trans(root,'$initialise_machine',1).
+spec_trans(0,'$initialise_machine',1).
+spec_trans(1,'EnterQuery',2).
+spec_trans(1,'ProgrammaticClear',1).
+spec_trans(1,'ChangeCollection',1).
+spec_trans(2,'EnterQuery',2).
+spec_trans(2,'ClearQuery',1).
+spec_trans(2,'ReceiveResults({RESULTID1})',3).
+spec_trans(2,'ReceiveEmpty',4).
+spec_trans(2,'ReceiveError',5).
+spec_trans(2,'ProgrammaticClear',1).
+spec_trans(2,'ChangeCollection',2).
+spec_trans(5,'EnterQuery',2).
+spec_trans(5,'ClearQuery',1).
+spec_trans(5,'ProgrammaticClear',1).
+spec_trans(5,'ChangeCollection',2).
+spec_trans(3,'EnterQuery',2).
+spec_trans(3,'ClearQuery',1).
+spec_trans(3,'SelectResult(RESULTID1)',6).
+spec_trans(3,'HighlightResult(RESULTID1)',7).
+spec_trans(3,'ProgrammaticClear',1).
+spec_trans(3,'ChangeCollection',2).
+spec_trans(4,'EnterQuery',2).
+spec_trans(4,'ClearQuery',1).
+spec_trans(4,'ProgrammaticClear',1).
+spec_trans(4,'ChangeCollection',2).
+spec_trans(6,'EnterQuery',2).
+spec_trans(6,'ClearQuery',1).
+spec_trans(6,'SelectResult(RESULTID1)',6).
+spec_trans(6,'CloseDetail',3).
+spec_trans(6,'ProgrammaticClear',1).
+spec_trans(6,'ChangeCollection',2).
+spec_trans(7,'EnterQuery',2).
+spec_trans(7,'ClearQuery',1).
+spec_trans(7,'SelectResult(RESULTID1)',6).
+spec_trans(7,'HighlightResult(RESULTID1)',7).
+spec_trans(7,'ClearHighlight',3).
+spec_trans(7,'ProgrammaticClear',1).
+spec_trans(7,'ChangeCollection',2).
+spec_not_all_transitions_added(_) :-
+        fail.
+spec_max_reached_for_node(_) :-
+        fail.
+spec_completely_explored.

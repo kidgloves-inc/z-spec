@@ -191,6 +191,33 @@ def verify(file: str, record: bool = False) -> str:
 
 @mcp.tool()
 @_GATE.guard
+def export_traces(file: str, out: str = "") -> str:
+    """Export a Z spec's explored state space in a form two runs can be compared by.
+
+    Runs the spec's own `certify:` invocation (or the model-check defaults),
+    saves probcli's state space with `-save` and `-sstxt`, and re-keys it by
+    content: a state is identified by the SHA-256 of its variables rather than
+    by the number probcli happened to assign it, so a run that explores the same
+    space in a different order exports identical bytes. Constants are hoisted
+    into one record and excluded from the per-state hashes.
+
+    Args:
+        file: Path to the .tex Z specification file.
+        out: Directory to write the export into. Defaults to the spec's own
+            directory, where every other artifact this toolkit writes lives.
+
+    Returns:
+        JSON: {spec, states, transitions, digest, flagsFrom, flags,
+        statesPath, transitionsPath}.
+    """
+    from punt_zspec.commands.export_traces import ExportTracesCommand
+
+    directory = Path(out) if out else None
+    return ExportTracesCommand().run(Path(file), directory).to_json()
+
+
+@mcp.tool()
+@_GATE.guard
 def doctor() -> str:
     """Report Z-toolkit environment health.
 

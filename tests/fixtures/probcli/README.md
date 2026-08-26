@@ -37,6 +37,27 @@ except the two `verify` rows, whose commands appear in their own Source cells.
 | `cbc-assertions.out` | `examples/search-panel.tex -cbc_assertions` | no census — the run never asked |
 | `cbc-deadlock.out` | `examples/search-panel.tex -cbc_deadlock` | no census — the run never asked |
 
+`traces/` is not a transcript but a captured *export*: the state space of the
+same `-mc` run, as probcli's `-save` and `-sstxt` wrote it.
+
+```bash
+mkdir -p tests/fixtures/probcli/traces/search-panel.states
+probcli examples/search-panel.tex -mc 100000 -nodead -p DEFAULT_SETSIZE 1 \
+  -coverage -save tests/fixtures/probcli/traces/search-panel.saved \
+  -sstxt tests/fixtures/probcli/traces/search-panel.states/
+```
+
+probcli writes nothing, and still exits 0, when the `-sstxt` directory does not
+exist — which is why `mkdir -p` is part of the command rather than a
+convenience, and why `ExportTracesCommand` creates it.
+
+`tests/test_traces.py` reads that export for the shapes and builds everything
+about *canonicalization* in `tmp_path` instead. That is deliberate and not an
+exception to the rule above: the property under test is that two exports of one
+state space agree, and a captured pair of runs that happened to be numbered
+identically would prove nothing. The renumbered space is derived from the
+original by a rule the test states, so the two cannot drift apart.
+
 To re-capture one, run its command and redirect stdout and stderr into the
 file. Do not edit the result.
 

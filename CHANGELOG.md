@@ -26,6 +26,49 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- **`z-spec export-traces` — the explored state space, in a form two runs can
+  be compared by.** probcli will save what it explored (`-save` for the
+  transition relation, `-sstxt` for one file per state), but it addresses every
+  state by the integer it assigned during exploration, and that integer is an
+  artefact of the order states were reached. The same specification explored
+  twice can produce the same space under different numbers, so a diff of the raw
+  export reports differences that are not differences — which makes it useless
+  for the one job it is wanted for.
+
+  This re-keys the space by content. A state's identity is the SHA-256 of its
+  own variables, canonically ordered and rendered; every transition names its
+  endpoints by those hashes. Renumber every state and the export is
+  byte-identical, which is the property the tests pin. Constants are hoisted
+  into a single `constants` record and excluded from the per-state hashes:
+  probcli repeats the `/* Constants */` block in every state file, and folding
+  it into each one would make every state's identity depend on values identical
+  across all of them, so changing one constant would report every state as new.
+
+  Two files, both sorted so exploration order cannot reach them:
+  `<stem>.states.jsonl` (`{"hash", "vars"}`, by hash, after the constants
+  record) and `<stem>.transitions.jsonl` (`{"from", "op", "args", "results",
+  "to"}`). Labels are parsed from probcli's own `Op`, `Op(args)`,
+  `Op-->results` and `Op(args)-->results` forms, splitting arguments only at
+  the top level — `GateFatal(ztrue,0,{(sigA|->obThin),(sigB|->obThin)})` is
+  three arguments, not four, and `|->` is not `-->`. The command prints a
+  SHA-256 over the states file then the transitions file: one number for a
+  whole state space.
+
+  The run it reproduces is the spec's own `certify:` invocation when the header
+  has one and the model-check defaults when it does not, and the report says
+  which — two exports are only comparable when they came from the same run, and
+  nothing else on the wire would say they did not. Two refusals are worth
+  knowing about. The transition count is checked against the transcript's
+  `Transitions fired`, and a disagreement refuses the export rather than writing
+  it, because a partial state space compares clean against another partial one.
+  And a run that explored several constants solutions is refused rather than
+  resolved by picking one, since a hoisted record cannot say which state belongs
+  to which. `probcli` writes nothing and still exits 0 when its `-sstxt`
+  directory does not exist, so the command creates it — that is not a
+  convenience. On both surfaces: `z-spec export-traces` and the `export_traces`
+  MCP tool, plus `/z-spec:export-traces`.
+
+
 - **`z-spec verify` — a specification's certification claim, re-run.** A spec
   that was model-checked once and edited afterwards still looks certified: the
   claim sits in the `.tex` as prose and nothing re-reads it, so "8 states, 39

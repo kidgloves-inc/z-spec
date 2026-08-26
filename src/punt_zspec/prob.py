@@ -85,7 +85,7 @@ def _run_probcli(
     return ProbOutput.of(completed)
 
 
-def _model_check_args(options: ProbOptions) -> list[str]:
+def model_check_args(options: ProbOptions) -> list[str]:
     """Return the probcli arguments for a coverage-reporting model check."""
     return [
         "-model_check",
@@ -146,7 +146,7 @@ def run_model_check(
 ) -> ProbReport:
     """Run probcli -model_check and return a partial report."""
     init = run_init(tex_path, binary, options.setsize)
-    checked = _run_probcli(binary, tex_path, _model_check_args(options))
+    checked = _run_probcli(binary, tex_path, model_check_args(options))
     coverage = checked.coverage()
 
     return ProbReport(
@@ -176,7 +176,7 @@ def run_full_suite(
     )
     cbc_assert = _run_probcli(binary, tex_path, ["-cbc_assertions"])
     cbc_dead = _run_probcli(binary, tex_path, ["-cbc_deadlock"])
-    checked = _run_probcli(binary, tex_path, _model_check_args(options))
+    checked = _run_probcli(binary, tex_path, model_check_args(options))
 
     # The exhaustive model check is the run that decides coverage: it explores
     # the whole reachable state space, so an operation it never fired is one no

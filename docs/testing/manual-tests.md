@@ -63,6 +63,18 @@ registry, the display, the lux session) runs the whole flight.
 | V6 | `verify` via the MCP tool | reconnected server | identical document to `--json` — the surfaces share one `Command`; any divergence is a parity defect |
 | V7 | `z-spec verify` with a deliberately stale `<stem>.fuzz` on disk | file left from an older revision | the run reflects the **current** spec — verify deletes it and re-runs `fuzz -t` first |
 
+### Trace exports (`export-traces`)
+
+| # | Action | Context | Expected |
+|---|--------|---------|----------|
+| X1 | `z-spec export-traces <spec>.tex` | spec with a `certify:` header | counts, both paths, a 64-hex digest, and `(header flags)`; both `.jsonl` files on disk beside the spec |
+| X2 | run X1 twice | nothing changed between runs | **byte-identical** files and the **same** digest |
+| X3 | `z-spec export-traces <spec>.tex --out <dir>` | any spec | the whole export lands in `<dir>`, including `<stem>.saved` and `<stem>.states/` |
+| X4 | `z-spec export-traces examples/<spec with no directives>.tex` | no `certify:` header | it still runs, and the summary says `(default flags)` — not a failure |
+| X5 | inspect `<stem>.states.jsonl` | after X1 | first line is the `constants` record; every later line is `{"hash","vars"}`; hashes ascending; no probcli integer anywhere in either file |
+| X6 | edit one operation's postcondition, re-run X1 | the spec genuinely changed | the digest changes, and the transition lines that differ are the ones you touched |
+| X7 | `export_traces` via the MCP tool | reconnected server | the same document as the CLI reports, `out` omitted writing beside the spec |
+
 ### Display and browse (lux)
 
 | # | Action | Context | Expected |

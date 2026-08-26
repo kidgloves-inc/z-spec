@@ -175,6 +175,7 @@ z-spec test examples/auth.tex               # Full probcli suite, saves .report.
 z-spec animate examples/auth.tex            # Animate only
 z-spec model-check examples/auth.tex        # Model-check only
 z-spec verify examples/auth.tex             # Re-run the spec's own recorded certification and check its counts
+z-spec export-traces examples/auth.tex      # Export the explored state space, keyed by content rather than by probcli's ids
 z-spec partition examples/auth.tex          # Validate + persist an authored partition report (JSON on stdin, or --report FILE)
 z-spec audit examples/auth.tex              # Validate + persist an authored coverage-audit report (stdin, or --report FILE)
 z-spec show examples/auth.tex               # Render the spec and its reports in Lux
@@ -206,7 +207,7 @@ any agent driving the CLI.
 
 ### MCP Tools
 
-The MCP server (`zspec`) provides 13 tools. Each mirrors a CLI verb and returns
+The MCP server (`zspec`) provides 14 tools. Each mirrors a CLI verb and returns
 JSON, so a plugin, an agent, and a human at a terminal all reach the same engine:
 
 | Tool | Description |
@@ -216,6 +217,7 @@ JSON, so a plugin, an agent, and a human at a terminal all reach the same engine
 | `animate(file, steps, setsize)` | Animate only, saves `.report.json` |
 | `model_check(file, setsize, max_ops, max_inits, timeout)` | Model-check only, saves `.report.json` |
 | `verify(file, record)` | Re-run the spec's recorded certification and compare the counts |
+| `export_traces(file, out)` | Export the explored state space in a content-keyed, comparable form |
 | `doctor()` | Report fuzz/probcli presence, version, and health |
 | `get_report(file)` | Load an existing ProB report |
 | `save_partition_report(file, report_json)` | Validate + persist an authored partition report |
@@ -227,7 +229,7 @@ JSON, so a plugin, an agent, and a human at a terminal all reach the same engine
 
 Every tool returns `{"ok": true, ...}` on success or `{"ok": false, "error": ...}`
 on failure, with an optional `hint` carrying the remediation when there is one —
-one convention across all thirteen. `enablement` is the single tool that answers in
+one convention across all fourteen. `enablement` is the single tool that answers in
 a repo with no marker, since the door cannot sit behind the lock it opens; every
 other tool declines there. A [PostToolUse hook](https://github.com/punt-labs/z-spec/blob/main/plugin/hooks/hooks.json)
 renders each result as a concise panel rather than raw JSON in the conversation.
@@ -280,6 +282,41 @@ recorded run and arbitrary flags out of a `.tex`. A **capitalised** key such as
 `% Type-check:` is prose and is ignored; a **lowercase** key that is not one of
 the three is an error, because a misspelled `certifed:` reading as prose would
 look to its author like a claim under check while nothing checked it.
+
+
+### Comparable trace exports
+
+`z-spec export-traces` runs the spec's certifying model check with probcli's
+`-save` and `-sstxt` and writes what it explored in a form two runs can be
+diffed by.
+
+The problem it solves is that probcli addresses every state by the integer it
+assigned during exploration, and that integer is an artefact of the order states
+were reached — so the same specification explored twice can produce the same
+space under different numbers, and a diff of the raw export reports differences
+that are not differences. Here a state is identified by the SHA-256 of its own
+variables, canonically ordered, and every transition names its endpoints by
+those hashes. Renumber every state and the export is byte-identical.
+
+```text
+<stem>.states.jsonl        {"constants": {...}} then {"hash", "vars"} by hash
+<stem>.transitions.jsonl   {"from", "op", "args", "results", "to"}, sorted
+```
+
+Constants are hoisted into the one record: probcli repeats the
+`/* Constants */` block in every state file, and folding it into each hash would
+make every state's identity depend on values identical across all of them, so
+changing one constant would report every state as new. The command prints a
+SHA-256 over the states file followed by the transitions file — one number for a
+whole state space, and the thing to compare when asking whether two runs
+explored the same one.
+
+The flags come from the spec's own `certify:` header when it has one, and from
+the model-check defaults when it does not; the report says which, because two
+exports are only comparable when they came from the same run. The transition
+count is checked against the transcript's `Transitions fired` and a
+disagreement refuses the export rather than writing it — a partial state space
+compares clean against another partial one, which is the worst answer available.
 
 ### Reports
 

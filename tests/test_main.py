@@ -353,3 +353,57 @@ def test_verify_json_emits_the_report_document(spec: Path) -> None:
         "measured": {"states": 8, "transitions": 39, "operations": 13},
         "messages": [],
     }
+
+
+# ---------------------------------------------------------------------------
+# export-traces
+# ---------------------------------------------------------------------------
+
+
+def _export_report() -> object:
+    from punt_zspec.commands.export_traces import TraceExportReport
+
+    return CommandResult.ok(
+        TraceExportReport(
+            spec="s.tex",
+            states_path="/out/s.states.jsonl",
+            transitions_path="/out/s.transitions.jsonl",
+            states=9,
+            transitions=39,
+            digest="0" * 64,
+            flags=("-nodead",),
+            source="header",
+        )
+    )
+
+
+def test_export_traces_prints_both_paths_and_the_digest(spec: Path) -> None:
+    """The digest is the point of the command; printing the paths without it
+    would leave the caller to hash two files by hand."""
+
+    class _Stub:
+        def run(self, _spec: Path, _out: Path | None = None) -> object:
+            return _export_report()
+
+    with patch("punt_zspec.commands.export_traces.ExportTracesCommand", _Stub):
+        result = _RUNNER.invoke(app, ["export-traces", str(spec)])
+
+    assert result.exit_code == 0
+    assert "/out/s.states.jsonl" in result.stdout
+    assert "/out/s.transitions.jsonl" in result.stdout
+    assert "0" * 64 in result.stdout
+
+
+def test_export_traces_out_reaches_the_command(spec: Path, tmp_path: Path) -> None:
+    seen: list[Path | None] = []
+
+    class _Stub:
+        def run(self, _spec: Path, out: Path | None = None) -> object:
+            seen.append(out)
+            return _export_report()
+
+    with patch("punt_zspec.commands.export_traces.ExportTracesCommand", _Stub):
+        _RUNNER.invoke(app, ["export-traces", str(spec), "--out", str(tmp_path)])
+        _RUNNER.invoke(app, ["export-traces", str(spec)])
+
+    assert seen == [tmp_path, None]

@@ -1,0 +1,8 @@
+/* Constants */
+   maxResults = 50
+/* Variables */
+ & highlightedResult = {RESULTID1}
+ & queryEmpty = zfalse
+ & results = {RESULTID1}
+ & searchState = hasResults
+ & selectedResult = {}

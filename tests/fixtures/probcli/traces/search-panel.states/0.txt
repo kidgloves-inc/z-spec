@@ -1,0 +1,2 @@
+/* Constants */
+   maxResults = 50
