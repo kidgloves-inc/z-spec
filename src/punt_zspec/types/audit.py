@@ -73,6 +73,10 @@ class AuditReport:
     timestamp: str  # ISO 8601
     constraints: list[AuditConstraint]
     uncovered: list[AuditSuggestion]
+    # How the author cited the specification's constraints. See
+    # PartitionReport.citation_convention -- same field, same reason: absent is
+    # a real state, so an absent convention is never persisted as an empty one.
+    citation_convention: str | None = None
 
     @property
     def total(self) -> int:
@@ -100,7 +104,7 @@ class AuditReport:
         return cats
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result: dict[str, Any] = {
             "specification": self.specification,
             "testDirectory": self.test_directory,
             "timestamp": self.timestamp,
@@ -113,3 +117,6 @@ class AuditReport:
             "constraints": [c.to_dict() for c in self.constraints],
             "uncovered": [u.to_dict() for u in self.uncovered],
         }
+        if self.citation_convention is not None:
+            result["citationConvention"] = self.citation_convention
+        return result

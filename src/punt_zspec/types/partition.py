@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -57,19 +58,15 @@ class OperationPartitions:
 
     @property
     def summary(self) -> dict[str, int]:
-        total = len(self.partitions)
-        accepted = sum(
-            1 for p in self.partitions if p.status == PartitionStatus.accepted
-        )
-        rejected = sum(
-            1 for p in self.partitions if p.status == PartitionStatus.rejected
-        )
-        pruned = sum(1 for p in self.partitions if p.status == PartitionStatus.pruned)
-        return {
-            "total": total,
-            "accepted": accepted,
-            "rejected": rejected,
-            "pruned": pruned,
+        """Return the partition counts, one entry per status plus the total.
+
+        Folded from the enum rather than written out, so a status added to
+        ``PartitionStatus`` is counted here without a fourth near-identical
+        comprehension being remembered.
+        """
+        counted = Counter(p.status for p in self.partitions)
+        return {"total": len(self.partitions)} | {
+            status.value: counted[status] for status in PartitionStatus
         }
 
     def to_dict(self) -> dict[str, Any]:
@@ -91,32 +88,37 @@ class PartitionReport:
     specification: str
     timestamp: str  # ISO 8601
     operations: list[OperationPartitions]
+    # How the author cited the specification's constraints -- schema names,
+    # line numbers, section numbers. It is the author's, not this tool's: the
+    # report is validated and persisted here, never generated, so a convention
+    # the round trip drops is a convention the next reader cannot follow back
+    # to the source. str | None (PY-TS-14): absent is a real state, and an
+    # absent convention must not be persisted as an empty one.
+    citation_convention: str | None = None
+
+    @property
+    def _totals(self) -> Counter[PartitionStatus]:
+        """Return every partition in the report, counted by status."""
+        return Counter(p.status for op in self.operations for p in op.partitions)
 
     @property
     def total_partitions(self) -> int:
-        return sum(len(op.partitions) for op in self.operations)
+        return self._totals.total()
 
     @property
     def total_accepted(self) -> int:
-        return sum(
-            1
-            for op in self.operations
-            for p in op.partitions
-            if p.status == PartitionStatus.accepted
-        )
+        return self._totals[PartitionStatus.accepted]
 
     @property
     def total_rejected(self) -> int:
-        return sum(
-            1
-            for op in self.operations
-            for p in op.partitions
-            if p.status == PartitionStatus.rejected
-        )
+        return self._totals[PartitionStatus.rejected]
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result: dict[str, Any] = {
             "specification": self.specification,
             "timestamp": self.timestamp,
             "operations": [op.to_dict() for op in self.operations],
         }
+        if self.citation_convention is not None:
+            result["citationConvention"] = self.citation_convention
+        return result

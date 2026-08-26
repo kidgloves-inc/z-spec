@@ -229,6 +229,7 @@ def partition_from_dict(data: dict[str, Any]) -> PartitionReport:
         specification=data.get("specification", ""),
         timestamp=data.get("timestamp", ""),
         operations=operations,
+        citation_convention=data.get("citationConvention"),
     )
 
 
@@ -284,6 +285,7 @@ def audit_from_dict(data: dict[str, Any]) -> AuditReport:
         timestamp=data.get("timestamp", ""),
         constraints=constraints,
         uncovered=uncovered,
+        citation_convention=data.get("citationConvention"),
     )
 
 

@@ -71,3 +71,18 @@ def test_report_totals_aggregate_across_operations() -> None:
         2,
         1,
     )
+
+
+def test_report_to_dict_omits_citation_convention_when_absent() -> None:
+    report = PartitionReport(specification="s", timestamp="t", operations=[])
+    assert "citationConvention" not in report.to_dict()
+
+
+def test_report_to_dict_emits_citation_convention_when_set() -> None:
+    report = PartitionReport(
+        specification="s",
+        timestamp="t",
+        operations=[],
+        citation_convention="schema name + line",
+    )
+    assert report.to_dict()["citationConvention"] == "schema name + line"

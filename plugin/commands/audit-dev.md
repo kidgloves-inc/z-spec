@@ -209,6 +209,7 @@ authored JSON omits them.
 {
   "specification": "docs/example.tex",
   "testDirectory": "ExampleTests/",
+  "citationConvention": "schema name + line number, e.g. Withdraw:42",
   "timestamp": "2026-07-25T12:00:00Z",
   "constraints": [
     {
@@ -249,7 +250,8 @@ Include framework-specific assertion patterns from `reference/test-patterns.md`.
 ### 8. Persist and Display
 
 Serialize the audit to the JSON of Step 6 (the `--json` shape, matching
-`AuditReport`: `{specification, testDirectory, timestamp, constraints:[{text,
+`AuditReport`: `{specification, testDirectory, timestamp, citationConvention?,
+constraints:[{text,
 category, source, coveredBy?, confidence?}], uncovered:[{text, category,
 source, suggestion, testPattern?}]}`). The `summary` and `byCategory` fields
 are **computed by the engine** — do not author them.

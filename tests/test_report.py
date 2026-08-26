@@ -394,3 +394,96 @@ def test_load_all_reports_loads_each_present(tmp_path: Path) -> None:
     # partition/audit were never written, so they stay absent.
     assert bundle.partition is None
     assert bundle.audit is None
+
+
+# ---------------------------------------------------------------------------
+# citationConvention — an authored field the round trip must not eat
+# ---------------------------------------------------------------------------
+
+_CONVENTION = "schema name + line number, e.g. Increment:42"
+
+
+def _partition_report(convention: str | None) -> PartitionReport:
+    return PartitionReport(
+        specification="spec.tex",
+        timestamp="2026-03-12T00:00:00Z",
+        operations=[],
+        citation_convention=convention,
+    )
+
+
+def _audit_report(convention: str | None) -> AuditReport:
+    return AuditReport(
+        specification="spec.tex",
+        test_directory="tests/",
+        timestamp="2026-03-12T00:00:00Z",
+        constraints=[],
+        uncovered=[],
+        citation_convention=convention,
+    )
+
+
+def test_partition_citation_convention_survives_save_and_load(tmp_path: Path) -> None:
+    """The whole report is authored elsewhere; this tool stores it, so a field
+    it silently drops is a field the next reader cannot follow to its source."""
+    tex = tmp_path / "spec.tex"
+    tex.write_text("dummy")
+    original = _partition_report(_CONVENTION)
+
+    save_partition(tex, original)
+    loaded = load_partition(tex)
+
+    assert loaded is not None
+    assert loaded.citation_convention == _CONVENTION
+    assert loaded.to_dict()["citationConvention"] == _CONVENTION
+    assert loaded.to_dict() == original.to_dict()
+
+
+def test_audit_citation_convention_survives_save_and_load(tmp_path: Path) -> None:
+    tex = tmp_path / "spec.tex"
+    tex.write_text("dummy")
+    original = _audit_report(_CONVENTION)
+
+    save_audit(tex, original)
+    loaded = load_audit(tex)
+
+    assert loaded is not None
+    assert loaded.citation_convention == _CONVENTION
+    assert loaded.to_dict()["citationConvention"] == _CONVENTION
+    assert loaded.to_dict() == original.to_dict()
+
+
+def test_reports_without_a_convention_emit_no_key(tmp_path: Path) -> None:
+    """Absent is not empty. A report that never stated a convention must not
+    come back claiming one, however falsy."""
+    tex = tmp_path / "spec.tex"
+    tex.write_text("dummy")
+
+    save_partition(tex, _partition_report(None))
+    save_audit(tex, _audit_report(None))
+    partition = load_partition(tex)
+    audit = load_audit(tex)
+
+    assert partition is not None
+    assert audit is not None
+    assert partition.citation_convention is None
+    assert audit.citation_convention is None
+    assert "citationConvention" not in partition.to_dict()
+    assert "citationConvention" not in audit.to_dict()
+
+
+def test_an_empty_convention_is_preserved_not_dropped(tmp_path: Path) -> None:
+    """`""` is a stated convention, however unhelpful, and `None` is silence.
+
+    A truthiness test here would collapse the two and turn the author's empty
+    string into an absent key on the way back out.
+    """
+    tex = tmp_path / "spec.tex"
+    tex.write_text("dummy")
+
+    save_partition(tex, _partition_report(""))
+    loaded = load_partition(tex)
+
+    assert loaded is not None
+    assert loaded.citation_convention == ""
+    assert loaded.to_dict()["citationConvention"] == ""

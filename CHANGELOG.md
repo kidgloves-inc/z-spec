@@ -10,6 +10,20 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- **`citationConvention` was eaten by the round trip.** `PartitionReport` and
+  `AuditReport` are *authored* documents — an agent or a person writes them and
+  the toolkit validates and persists them — so a key the type does not know is
+  a key that survives `save` and disappears on `load`. `citationConvention`,
+  which is how the author says they cited the specification's constraints
+  (schema name, line number, section), is the one field a later reader needs in
+  order to follow a citation back to its source, and it was the one the reload
+  dropped. Both reports carry it now, `to_dict` emits `"citationConvention"`
+  only when it is set, and `partition_from_dict` / `audit_from_dict` read it
+  back. Absence and emptiness stay distinct: a report that never stated a
+  convention emits no key at all, and an author's empty string comes back as an
+  empty string rather than as silence.
+
+
 - **A nondeterministic `Init` could never be certified.** `_model_check_args`
   passed `MAX_OPERATIONS` and `TIME_OUT` to probcli but never
   `MAX_INITIALISATIONS`, so every model check ran against probcli's own

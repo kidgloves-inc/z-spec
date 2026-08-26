@@ -268,6 +268,7 @@ the authored JSON omits it.
 {
   "specification": "docs/example.tex",
   "timestamp": "2026-07-25T12:00:00Z",
+  "citationConvention": "schema name + line number, e.g. Withdraw:42",
   "operations": [
     {
       "name": "OperationName",
@@ -495,7 +496,8 @@ If `--code` was used, also report:
 ### 11. Persist and Display
 
 Serialize the partition analysis to the JSON of Step 8 (the `--json` shape,
-matching `PartitionReport`: `{specification, timestamp, operations:[{name,
+matching `PartitionReport`: `{specification, timestamp, citationConvention?,
+operations:[{name,
 kind, inputs, stateVars, branches, partitions:[{id, class, status, inputs,
 preState, postState?, branch?, notes}]}]}`). Each operation's `summary` is
 **computed by the engine** on load — do not author it.

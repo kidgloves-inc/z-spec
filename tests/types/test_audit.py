@@ -60,3 +60,26 @@ def test_suggestion_to_dict_omits_empty_test_pattern() -> None:
 def test_suggestion_to_dict_includes_test_pattern_when_set() -> None:
     suggestion = AuditSuggestion("c", "inv", "S", "add", test_pattern="XCTAssert")
     assert suggestion.to_dict()["testPattern"] == "XCTAssert"
+
+
+def test_report_to_dict_omits_citation_convention_when_absent() -> None:
+    report = AuditReport(
+        specification="s",
+        test_directory="tests/",
+        timestamp="t",
+        constraints=[],
+        uncovered=[],
+    )
+    assert "citationConvention" not in report.to_dict()
+
+
+def test_report_to_dict_emits_citation_convention_when_set() -> None:
+    report = AuditReport(
+        specification="s",
+        test_directory="tests/",
+        timestamp="t",
+        constraints=[],
+        uncovered=[],
+        citation_convention="schema name + line",
+    )
+    assert report.to_dict()["citationConvention"] == "schema name + line"
