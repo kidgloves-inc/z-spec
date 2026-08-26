@@ -14,7 +14,7 @@ from punt_zspec.fuzz import resolve_fuzz, run_fuzz
 from punt_zspec.prob import probcli_version, resolve_probcli, run_certify
 from punt_zspec.prob_output import ProbOutput
 from punt_zspec.types import FuzzResult
-from punt_zspec.verification import VerifyReport
+from punt_zspec.verification import RunCounts, VerifyReport
 
 # The type file probcli's Z front end reads. fuzz -t writes it beside the spec,
 # and a stale one is the quiet failure this command is built to avoid: probcli
@@ -111,8 +111,22 @@ class VerifyCommand:
 
         output = self._certify(spec, prob_binary, header.certify.probcli_args())
         report = VerifyReport.judge(spec.name, header.certified, output)
-        if record and report.recordable:
-            self._record(spec, header.certified, report, prob_binary)
+        measured = report.measured
+        if record and report.recordable and measured is not None:
+            written = self._record(spec, header.certified, measured, prob_binary)
+            if not written:
+                # The header parsed before the run and its ``certified:`` line
+                # is gone by the time the write takes the lock, so the file was
+                # edited underneath. Reporting a record that did not happen is
+                # the one outcome worse than not recording.
+                return CommandResult[VerifyReport].failed(
+                    CommandError(
+                        CommandFailure.spec_unreadable,
+                        f"{spec.name} no longer carries a certified: line above "
+                        "\\documentclass, so nothing was recorded",
+                        hint="The file changed while the model check ran.",
+                    )
+                )
         return CommandResult.ok(report)
 
     # tuple | CommandError (PY-TS-14): both binaries are needed, and either
@@ -150,13 +164,15 @@ class VerifyCommand:
         self,
         spec: Path,
         recorded: CertifiedCounts,
-        report: VerifyReport,
+        measured: RunCounts,
         binary: Path,
-    ) -> None:
-        """Rewrite the ``certified:`` line in place, leaving every other byte."""
-        measured = report.measured
-        if measured is None:  # unreachable: recordable implies a measurement
-            return
+    ) -> bool:
+        """Rewrite the ``certified:`` line in place, leaving every other byte.
+
+        Returns whether the line was found and replaced. It is not a formality:
+        the header was parsed before probcli ran and the file is re-read under
+        the lock afterwards, so an edit in between can take the line away.
+        """
         stamp = f"(probcli {self._version(binary)}, {datetime.now(UTC):%Y-%m-%d})"
         fresh = CertifiedCounts(
             states=measured.states,
@@ -164,7 +180,7 @@ class VerifyCommand:
             operations=measured.operations,
             prose=recorded.prose,
         ).render(stamp)
-        self._rewrite_certified(spec, fresh)
+        return self._rewrite_certified(spec, fresh)
 
     @staticmethod
     def _type_errors(result: FuzzResult) -> str:
@@ -173,24 +189,26 @@ class VerifyCommand:
         return f"fuzz: {errors or 'type-check failed'}"
 
     @classmethod
-    def _rewrite_certified(cls, spec: Path, line: str) -> None:
-        """Replace the header's ``certified:`` line and nothing else.
+    def _rewrite_certified(cls, spec: Path, line: str) -> bool:
+        r"""Replace the header's ``certified:`` line, and return whether it did.
 
         Through ``AtomicFile`` because the spec is a file a person has open in
         an editor: an interrupted write here truncates the specification, not a
-        report that can be regenerated.
+        report that can be regenerated. The search stops at ``\documentclass``
+        -- a ``certified:`` line below it is LaTeX, not a directive.
         """
         handle = AtomicFile(spec)
         with handle.locked():
             lines = handle.read().splitlines(keepends=True)
             for index, existing in enumerate(lines):
                 if existing.lstrip().startswith(_PREAMBLE):
-                    return
+                    return False
                 if cls._is_certified(existing):
                     ending = existing[len(existing.rstrip("\r\n")) :]
                     lines[index] = line + ending
                     handle.write("".join(lines))
-                    return
+                    return True
+        return False
 
     @staticmethod
     def _is_certified(line: str) -> bool:

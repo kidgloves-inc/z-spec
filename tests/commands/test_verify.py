@@ -317,3 +317,42 @@ def test_without_record_the_spec_is_untouched(spec: Path) -> None:
     _command(_COVERED).run(spec)
 
     assert spec.read_text(encoding="utf-8") == before
+
+
+def test_a_record_that_wrote_nothing_is_reported_not_claimed(spec: Path) -> None:
+    """The header is parsed before probcli runs and rewritten after it.
+
+    An edit in between can take the ``certified:`` line away, and the write
+    then finds nothing to replace. Saying it recorded anyway is the one outcome
+    worse than not recording: the next run would compare against a header
+    nobody updated while the last one reported success.
+    """
+
+    def edits_the_spec_underneath(target: Path, _binary: Path, /) -> FuzzResult:
+        target.write_text("\\documentclass{article}\n", encoding="utf-8")
+        return FuzzResult(ok=True)
+
+    result = _command(_COVERED, type_check=edits_the_spec_underneath).run(
+        spec, record=True
+    )
+
+    error = result.error
+    assert error is not None
+    assert "no longer carries a certified: line" in error.message
+
+
+def test_a_certified_line_below_documentclass_is_not_rewritten(spec: Path) -> None:
+    """Below the preamble it is LaTeX, not a directive."""
+    spec.write_text(
+        f"{_CERTIFY}\n{_TRUE_COUNTS}\n\\documentclass{{article}}\n"
+        "% certified: 1 states, 2 transitions, 3 operations -- prose in the body\n",
+        encoding="utf-8",
+    )
+
+    _command(_COVERED).run(spec, record=True)
+
+    body = spec.read_text(encoding="utf-8").splitlines()[3]
+    assert (
+        body
+        == "% certified: 1 states, 2 transitions, 3 operations -- prose in the body"
+    )
