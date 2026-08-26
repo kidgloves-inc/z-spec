@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
@@ -274,3 +275,81 @@ def test_probcli_bounds_reach_the_command(verb: str, spec: Path) -> None:
         )
 
     assert seen == [ProbOptions(setsize=3, max_ops=77, max_inits=11, timeout_ms=4200)]
+
+
+# ---------------------------------------------------------------------------
+# verify — three verdicts, three exit codes
+# ---------------------------------------------------------------------------
+
+
+def _verify_result(verdict: object, spec_name: str = "s.tex") -> object:
+    from punt_zspec.verification import RunCounts, VerifyReport
+
+    counts = RunCounts(states=8, transitions=39, operations=13)
+    return CommandResult.ok(
+        VerifyReport(
+            spec=spec_name,
+            verdict=verdict,  # type: ignore[arg-type]
+            recorded=counts,
+            measured=counts,
+            messages=("a complaint",) if verdict != "pass" else (),
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("verdict", "code"),
+    [("pass", 0), ("fail", 1), ("header_invalid", 2)],
+    ids=["pass", "fail", "header-invalid"],
+)
+def test_verify_exit_code_follows_the_verdict(
+    verdict: str, code: int, spec: Path
+) -> None:
+    """Three answers, because "no longer matches its claim" and "never made
+    one" call for different things from whoever is reading the exit status."""
+    from punt_zspec.verification import Verdict
+
+    class _Stub:
+        def run(self, _spec: Path, *, record: bool = False) -> object:
+            return _verify_result(Verdict(verdict))
+
+    with patch("punt_zspec.commands.verify.VerifyCommand", _Stub):
+        result = _RUNNER.invoke(app, ["verify", str(spec)])
+
+    assert result.exit_code == code
+
+
+def test_verify_record_flag_reaches_the_command(spec: Path) -> None:
+    from punt_zspec.verification import Verdict
+
+    seen: list[bool] = []
+
+    class _Stub:
+        def run(self, _spec: Path, *, record: bool = False) -> object:
+            seen.append(record)
+            return _verify_result(Verdict.passed)
+
+    with patch("punt_zspec.commands.verify.VerifyCommand", _Stub):
+        _RUNNER.invoke(app, ["verify", str(spec), "--record"])
+        _RUNNER.invoke(app, ["verify", str(spec)])
+
+    assert seen == [True, False]
+
+
+def test_verify_json_emits_the_report_document(spec: Path) -> None:
+    from punt_zspec.verification import Verdict
+
+    class _Stub:
+        def run(self, _spec: Path, *, record: bool = False) -> object:
+            return _verify_result(Verdict.passed)
+
+    with patch("punt_zspec.commands.verify.VerifyCommand", _Stub):
+        result = _RUNNER.invoke(app, ["verify", str(spec), "--json"])
+
+    assert json.loads(result.stdout) == {
+        "spec": "s.tex",
+        "verdict": "pass",
+        "recorded": {"states": 8, "transitions": 39, "operations": 13},
+        "measured": {"states": 8, "transitions": 39, "operations": 13},
+        "messages": [],
+    }

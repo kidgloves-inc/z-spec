@@ -652,3 +652,37 @@ def test_test_tool_threads_every_bound(tmp_path: Path) -> None:
         test_tool(str(tex), setsize=3, max_ops=77, max_inits=11, timeout=4200)
 
     assert seen == [ProbOptions(setsize=3, max_ops=77, max_inits=11, timeout_ms=4200)]
+
+
+def test_verify_tool_answers_with_the_same_document_as_the_cli(tmp_path: Path) -> None:
+    """One command behind both surfaces: the tool returns the report verbatim."""
+    from punt_zspec.server import verify
+
+    tex = tmp_path / "spec.tex"
+    tex.write_text("% just prose\n\\documentclass{article}\n", encoding="utf-8")
+
+    result = json.loads(verify(str(tex)))
+
+    assert result["spec"] == "spec.tex"
+    assert result["verdict"] == "header_invalid"
+    assert result["recorded"] is None
+    assert result["measured"] is None
+    assert "% certify: probcli" in result["messages"][0]
+
+
+def test_verify_tool_passes_record_through(tmp_path: Path) -> None:
+    from punt_zspec.server import verify
+
+    tex = tmp_path / "spec.tex"
+    tex.write_text("% prose\n\\documentclass{article}\n", encoding="utf-8")
+    seen: list[bool] = []
+
+    class _Stub:
+        def run(self, _spec: Path, *, record: bool = False) -> Any:
+            seen.append(record)
+            return CommandResult.ok(_EMPTY_REPORT)
+
+    with patch("punt_zspec.commands.verify.VerifyCommand", _Stub):
+        verify(str(tex), record=True)
+
+    assert seen == [True]

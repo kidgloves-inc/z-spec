@@ -1,0 +1,5 @@
+ProB Command Line Interface
+  VERSION 1.16.0-final (c4449694c65e44f5575d4462bd2154100bf94f68)
+  Tue Aug 4 19:05:28 2026 +0200
+  Prolog (sicstus): SICStus 4.9.0 (arm64-darwin-21.0.0): Fri Dec 15 19:38:33 CET 2023
+  COMPILE TIME FLAGS: [prob_release]

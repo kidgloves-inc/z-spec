@@ -174,6 +174,7 @@ z-spec check examples/auth.tex              # Type-check with fuzz, saves .fuzz.
 z-spec test examples/auth.tex               # Full probcli suite, saves .report.json
 z-spec animate examples/auth.tex            # Animate only
 z-spec model-check examples/auth.tex        # Model-check only
+z-spec verify examples/auth.tex             # Re-run the spec's own recorded certification and check its counts
 z-spec partition examples/auth.tex          # Validate + persist an authored partition report (JSON on stdin, or --report FILE)
 z-spec audit examples/auth.tex              # Validate + persist an authored coverage-audit report (stdin, or --report FILE)
 z-spec show examples/auth.tex               # Render the spec and its reports in Lux
@@ -205,7 +206,7 @@ any agent driving the CLI.
 
 ### MCP Tools
 
-The MCP server (`zspec`) provides 12 tools. Each mirrors a CLI verb and returns
+The MCP server (`zspec`) provides 13 tools. Each mirrors a CLI verb and returns
 JSON, so a plugin, an agent, and a human at a terminal all reach the same engine:
 
 | Tool | Description |
@@ -214,6 +215,7 @@ JSON, so a plugin, an agent, and a human at a terminal all reach the same engine
 | `test(file, setsize, max_ops, max_inits, timeout)` | Full probcli suite, saves `.report.json` |
 | `animate(file, steps, setsize)` | Animate only, saves `.report.json` |
 | `model_check(file, setsize, max_ops, max_inits, timeout)` | Model-check only, saves `.report.json` |
+| `verify(file, record)` | Re-run the spec's recorded certification and compare the counts |
 | `doctor()` | Report fuzz/probcli presence, version, and health |
 | `get_report(file)` | Load an existing ProB report |
 | `save_partition_report(file, report_json)` | Validate + persist an authored partition report |
@@ -225,7 +227,7 @@ JSON, so a plugin, an agent, and a human at a terminal all reach the same engine
 
 Every tool returns `{"ok": true, ...}` on success or `{"ok": false, "error": ...}`
 on failure, with an optional `hint` carrying the remediation when there is one —
-one convention across all twelve. `enablement` is the single tool that answers in
+one convention across all thirteen. `enablement` is the single tool that answers in
 a repo with no marker, since the door cannot sit behind the lock it opens; every
 other tool declines there. A [PostToolUse hook](https://github.com/punt-labs/z-spec/blob/main/plugin/hooks/hooks.json)
 renders each result as a concise panel rather than raw JSON in the conversation.
@@ -240,6 +242,44 @@ labels carry the repo and pid (`z-spec Tutorial · <repo> · #<pid>`), so two
 z-spec sessions open in different repos never cross wires. The menu is
 best-effort: a down Hub at startup is non-fatal and the type-checking tools keep
 working regardless.
+
+
+### Certification headers and `verify`
+
+A specification that was model-checked once and edited afterwards still *looks*
+certified: the claim sits in the `.tex` as prose and nothing re-reads it.
+`z-spec verify` closes that, by making the claim machine-readable and re-running
+it. Three `%` directives in the leading comment block — the lines above
+`\documentclass`:
+
+```text
+% models: docs/design/search-panel.md, src/ui/SearchPanel.swift
+% certify: probcli -mc 100000 -nodead -p DEFAULT_SETSIZE 1 search-panel.fuzz
+% certified: 8 states, 39 transitions, 13 operations -- the shipped behaviour
+```
+
+`verify` deletes any stale `<stem>.fuzz`, re-runs `fuzz -t`, re-runs probcli
+with exactly the flags `certify:` records, and compares states, transitions and
+the size of probcli's operation census against `certified:`. It exits **0** when
+they agree, **1** when they do not — or when the run found a counter-example,
+stopped short of a complete exploration, reported errors, or left an operation
+in `UNCOVERED_OPERATIONS` — and **2** when the header cannot be read, in which
+case the message names the exact lines to add.
+
+`--record` rewrites the `certified:` line in place with the measured counts,
+today's date and the probcli version, preserving the author's own prose and
+every other byte of the file. It refuses a run that was itself faulty: recording
+a counter-example would be writing "certified" onto a specification that is not.
+`--json` emits `{spec, verdict, recorded, measured, messages}`, with `recorded`
+and `measured` `null` rather than zero where there is nothing to report.
+
+Only `-mc N`, `-nodead`, `-p NAME VALUE` and `-coverage` may appear in a
+`certify:` line, and its last token must name this spec's own `.fuzz` file.
+`verify` runs that argv verbatim, so the allowlist is the boundary between a
+recorded run and arbitrary flags out of a `.tex`. A **capitalised** key such as
+`% Type-check:` is prose and is ignored; a **lowercase** key that is not one of
+the three is an error, because a misspelled `certifed:` reading as prose would
+look to its author like a claim under check while nothing checked it.
 
 ### Reports
 

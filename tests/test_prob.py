@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 from punt_zspec.options import ProbOptions
 from punt_zspec.prob import (
+    probcli_version,
     resolve_probcli,
     run_animate,
     run_full_suite,
@@ -351,3 +352,32 @@ def test_full_suite_takes_coverage_from_the_exhaustive_run(tmp_path: Path) -> No
     counts = {op.name: op.times_fired for op in report.operations}
     assert counts["ClearHighlight"] == 1
     assert report.ok
+
+
+# ---------------------------------------------------------------------------
+# the version banner, which is the one thing a run has to ask for
+# ---------------------------------------------------------------------------
+
+
+def test_probcli_version_reads_the_real_banner() -> None:
+    """ProbOutput.version deliberately answers "unknown" on every other run.
+
+    No run in this toolkit passes -version, so a report naming a version would
+    be naming one nothing asked for. This is the run that asks, and its pattern
+    is pinned against a captured banner rather than against a remembered one --
+    `-version` prints "ProB Command Line Interface" and then "  VERSION ...",
+    which the other pattern does not match.
+    """
+    completed = subprocess.CompletedProcess(
+        args=[], returncode=0, stdout=_transcript("version.out"), stderr=""
+    )
+    with patch("subprocess.run", return_value=completed):
+        version = probcli_version(_BINARY)
+
+    assert version == "1.16.0-final"
+
+
+def test_probcli_version_says_unknown_when_nothing_answered() -> None:
+    completed = subprocess.CompletedProcess(args=[], returncode=1, stdout="", stderr="")
+    with patch("subprocess.run", return_value=completed):
+        assert probcli_version(_BINARY) == "unknown"

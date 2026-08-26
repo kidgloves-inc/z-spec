@@ -51,6 +51,18 @@ registry, the display, the lux session) runs the whole flight.
 | T5 | `z-spec report <saved report>` | report on disk | the same report renders back |
 | T6 | same as T1/T4 via the MCP tools (`check`, `test`, `model_check`, `animate`) | reconnected server | identical outcomes to the CLI — the surfaces share one `Command`; any divergence is a parity defect |
 
+### Certification headers (`verify`)
+
+| # | Action | Context | Expected |
+|---|--------|---------|----------|
+| V1 | `z-spec verify <spec>.tex` | header's counts match the run | `verify: <name> OK — <n> states, <m> transitions, <k> operations`; exit 0 |
+| V2 | `z-spec verify <spec>.tex` | `certified:` line edited to wrong counts | `FAIL` and one line per disagreeing count, each naming header **and** measured; exit 1 |
+| V3 | `z-spec verify examples/<any spec with no directives>.tex` | no `certify:`/`certified:` | `HEADER UNUSABLE` and the three lines to add, with this spec's own stem in the `.fuzz` name; exit 2 |
+| V4 | `z-spec verify <spec>.tex --record`, then re-run without `--record` | counts were stale | the first run rewrites **only** the `certified:` line (diff the file — every other byte identical, the author's prose kept, one stamp not two); the second exits 0 |
+| V5 | `z-spec verify <spec>.tex --json` | any of the above | `{spec, verdict, recorded, measured, messages}`; `recorded`/`measured` are `null`, never `0`, when there is nothing to report |
+| V6 | `verify` via the MCP tool | reconnected server | identical document to `--json` — the surfaces share one `Command`; any divergence is a parity defect |
+| V7 | `z-spec verify` with a deliberately stale `<stem>.fuzz` on disk | file left from an older revision | the run reflects the **current** spec — verify deletes it and re-runs `fuzz -t` first |
+
 ### Display and browse (lux)
 
 | # | Action | Context | Expected |

@@ -14,11 +14,8 @@ from punt_zspec import __version__
 if TYPE_CHECKING:
     from punt_zspec.commands.result import CommandResult, JsonObject
     from punt_zspec.types import (
-        Collection,
         EnablementReport,
         ProbReport,
-        SpecModel,
-        SpecReports,
     )
 
 app = typer.Typer(
@@ -183,6 +180,38 @@ def model_check(
 
 
 @app.command()
+def verify(
+    file: Annotated[Path, _TEX_ARG],
+    record: Annotated[
+        bool,
+        typer.Option("--record", help="Rewrite the certified: line with fresh counts"),
+    ] = False,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Emit the verdict as JSON")
+    ] = False,
+) -> None:
+    """Re-run a spec's recorded certification and check what its header claims.
+
+    Exit 0 when the run agrees with the header, 1 when it does not or the run
+    itself failed, and 2 when the header cannot be read — three answers,
+    because "this spec no longer matches its claim" and "this spec never made
+    one" call for different things from whoever is reading.
+    """
+    from punt_zspec.commands.verify import VerifyCommand
+    from punt_zspec.verification import Verdict
+
+    report = _unwrap(VerifyCommand().run(file, record=record))
+    if as_json:
+        typer.echo(json.dumps(report.to_dict(), indent=2))
+    else:
+        typer.echo(report.render(), err=not report.ok)
+    if report.verdict is Verdict.header_invalid:
+        raise typer.Exit(2)
+    if not report.ok:
+        raise typer.Exit(1)
+
+
+@app.command()
 def report(
     file: Annotated[Path, _TEX_ARG],
 ) -> None:
@@ -222,21 +251,11 @@ def show(
     file: Annotated[Path, _TEX_ARG],
 ) -> None:
     """Display a Z specification and its reports in lux."""
-    from punt_zspec.applet import build_z_spec_scene
     from punt_zspec.commands.show import ShowCommand
     from punt_zspec.display import LuxDisplay
+    from punt_zspec.scenes import spec_scene
 
-    def build(spec: Path, model: SpecModel, reports: SpecReports) -> object:
-        return build_z_spec_scene(
-            spec,
-            model,
-            report=reports.report,
-            fuzz=reports.fuzz,
-            partition=reports.partition,
-            audit=reports.audit,
-        )
-
-    result = ShowCommand(build=build, display=LuxDisplay()).run(file)
+    result = ShowCommand(build=spec_scene, display=LuxDisplay()).run(file)
     _unwrap(result)
     typer.echo(result.to_json())
 
@@ -246,14 +265,11 @@ def browse(
     manifest: Annotated[Path, _TOML_ARG],
 ) -> None:
     """Open a Z spec collection in the tutorial browser."""
-    from punt_zspec.browser import build_browser_scene
     from punt_zspec.commands.browse import BrowseCommand
     from punt_zspec.display import LuxDisplay
+    from punt_zspec.scenes import collection_scene
 
-    def build(collection: Collection, specs: list[tuple[SpecModel, Path]]) -> object:
-        return build_browser_scene(collection, specs)
-
-    result = BrowseCommand(build=build, display=LuxDisplay()).run(manifest)
+    result = BrowseCommand(build=collection_scene, display=LuxDisplay()).run(manifest)
     _unwrap(result)
     typer.echo(result.to_json())
 

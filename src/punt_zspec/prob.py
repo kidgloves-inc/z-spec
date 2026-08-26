@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from datetime import UTC, datetime
@@ -34,6 +35,12 @@ _PROCESS_TIMEOUT_S = 600
 # The knobs a caller that states none gets; frozen, so one instance serves all.
 _DEFAULT_PROB = ProbOptions()
 _DEFAULT_ANIMATE = AnimateOptions()
+
+# probcli's -version banner reads "ProB Command Line Interface" and then
+# "  VERSION 1.16.0-final (<sha>)". ProbOutput.version deliberately does not
+# match it: no run in this toolkit passes -version, so a report that named a
+# version would be naming one nothing asked for. This is the run that asks.
+_VERSION_BANNER = re.compile(r"VERSION\s+(\S+)")
 
 
 def resolve_probcli() -> Path | None:
@@ -194,3 +201,25 @@ def run_full_suite(
         states_analysed=checked.states_analysed,
         transitions_fired=checked.transitions_fired,
     )
+
+
+def run_certify(tex_path: Path, binary: Path, flags: list[str]) -> ProbOutput:
+    """Run probcli with a specification header's own recorded flags.
+
+    The argv comes from the spec rather than from this module, which is why
+    ``directives`` checks it against an allowlist before it arrives here.
+    """
+    return _run_probcli(binary, tex_path, flags)
+
+
+def probcli_version(binary: Path) -> str:
+    """Return the version probcli announces, or ``unknown`` if it announces none."""
+    completed = subprocess.run(
+        [str(binary), "-version"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    found = _VERSION_BANNER.search(completed.stdout + completed.stderr)
+    return found.group(1) if found else "unknown"

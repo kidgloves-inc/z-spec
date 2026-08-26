@@ -188,7 +188,7 @@ _CORPUS = PromptCorpus(COMMANDS)
 # the suite unrunnable on exactly that commit — v0.18.0's tree failed its own
 # tests — while `restore-dev-plugin.sh` put them back one commit later.
 _JSON_EXAMPLE_PROD: frozenset[str] = frozenset(
-    {"audit.md", "oracle.md", "partition.md"}
+    {"audit.md", "oracle.md", "partition.md", "verify.md"}
 )
 
 

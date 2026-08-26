@@ -17,7 +17,8 @@ probcli's own sentinel for "never fired," not a parser invention.
 ## The transcripts
 
 Every model-check row ran with
-`-model_check -p DEFAULT_SETSIZE 1 -p MAX_OPERATIONS 200 -p TIME_OUT 300000 -coverage`.
+`-model_check -p DEFAULT_SETSIZE 1 -p MAX_OPERATIONS 200 -p TIME_OUT 300000 -coverage`,
+except the two `verify` rows, whose commands appear in their own Source cells.
 
 | File | Source | What it holds |
 |------|--------|---------------|
@@ -31,6 +32,8 @@ Every model-check row ran with
 | `model-check-incomplete.out` | `examples/claude-code.tex` at `MAX_OPERATIONS=200` | `model_check_incomplete` beside `No counter example found`, with a clean (fully covered) census |
 | `model-check-hidden-deadlock.out` | `specs/hidden-deadlock-bad.tex` at `MAX_OPERATIONS=3` | a truncated run reporting no counter-example on a spec that **has** one |
 | `init-fails.out` | `specs/no-initial-state-bad.tex -init -p DEFAULT_SETSIZE 1` | `INITIALISATION FAILS` at exit 0 |
+| `verify-mc-covered.out` | `examples/search-panel.tex -mc 100000 -nodead -p DEFAULT_SETSIZE 1 -coverage` | the same clean run reached through the flags a `certify:` header records, rather than through `-model_check` |
+| `version.out` | `probcli -version` | the version banner, which is the only run in this repository that asks for one |
 | `cbc-assertions.out` | `examples/search-panel.tex -cbc_assertions` | no census — the run never asked |
 | `cbc-deadlock.out` | `examples/search-panel.tex -cbc_deadlock` | no census — the run never asked |
 

@@ -6,6 +6,48 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- **`z-spec verify` — a specification's certification claim, re-run.** A spec
+  that was model-checked once and edited afterwards still looks certified: the
+  claim sits in the `.tex` as prose and nothing re-reads it, so "8 states, 39
+  transitions" stays on the page long after the specification stopped having
+  eight states. `verify` makes the claim machine-readable and re-runs it. Three
+  `%` directives in the header comment block carry it — `models:` (what the
+  spec is a model of, informational), `certify:` (the probcli invocation, first
+  token `probcli`, last token this spec's own `.fuzz`, and only `-mc N`,
+  `-nodead`, `-p NAME VALUE` and `-coverage` between them), and `certified:`
+  (the counts that run measured, plus whatever prose the author wants). The
+  command deletes any stale `<stem>.fuzz`, re-runs `fuzz -t`, re-runs probcli
+  with the recorded flags verbatim, and compares states, transitions and the
+  size of the operation census against the recorded counts.
+
+  Three exit codes, because three different things go wrong. **0** when the run
+  agrees with the header. **1** when it does not — or when the run itself
+  failed, which is four further conditions a matching state count does nothing
+  to excuse: an incomplete exploration cannot support "no counter-example"
+  however much it counted, a counter-example is a finding regardless of the
+  totals, probcli's own error tally means the run went wrong, and an operation
+  in `UNCOVERED_OPERATIONS` is dead specification. **2** when the header cannot
+  be read at all, and the message then names the exact lines to add — a spec
+  that never made a claim is a file to annotate, not a regression to chase.
+
+  `--record` rewrites only the `certified:` line, in place, with the measured
+  counts and a `(probcli <version>, <date>)` stamp; it keeps the author's prose,
+  replaces a previous stamp rather than appending a second, and leaves every
+  other byte of the file alone. It **refuses** a run that found a
+  counter-example, stopped short, or left an operation uncovered: recording
+  those would be writing the word "certified" onto a specification that is not.
+  `--json` emits `{spec, verdict, recorded, measured, messages}` with `recorded`
+  and `measured` `null` rather than zero where there is nothing to report.
+
+  A **capitalised** header key stays prose — the corpus is full of
+  `% Type-check: fuzz -t foo.tex` lines — while a **lowercase** key outside the
+  three is an error, because a misspelled `certifed:` falling through as prose
+  would read to its author as a claim under check while nothing checked it.
+  That asymmetry is the whole point of the grammar, and the parser table spends
+  most of its rows on it. On both surfaces: `z-spec verify` and the `verify`
+  MCP tool, plus `/z-spec:verify`.
+
+
 - **Static gate against the manifest bug that broke plugin load in 0.18.0–0.19.0.** `tests/test_plugin_manifest.py` reads `plugin/.claude-plugin/plugin.json` and refuses any spelling of `hooks/hooks.json` in the `hooks` field whenever `plugin/hooks/hooks.json` exists on disk — the exact invariant Claude Code enforces at plugin load. Runs as part of `make check` in milliseconds, needs no `claude` CLI or subprocess. Verified positive (passes on the current fixed manifest) and negative (fails with a clear message when the bad `"hooks": "./hooks/hooks.json"` line is reintroduced). Closes the invisible-bug window that let #106 ship — if anyone re-adds the field, CI fails before the release ever runs.
 
 ### Fixed

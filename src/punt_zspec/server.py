@@ -11,43 +11,22 @@ from mcp.server.fastmcp import FastMCP
 
 from punt_zspec import __version__
 from punt_zspec.commands.enablement import RepoEnablement
-from punt_zspec.gate import EnablementGate
-from punt_zspec.lux import ZSpecLuxSession
-from punt_zspec.lux.project import ProjectRoot
+from punt_zspec.mcp_process import ServerProcess
 from punt_zspec.types import EnablementAction
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-    from punt_zspec.types import Collection, SpecModel, SpecReports
 
 # The module's one public name: every tool is reached through the server, and
 # the lifespan is FastMCP's to call (PL-CU-3).
 __all__ = ["lifespan", "mcp"]
 
 
-# The repo the user has open. Never ``Path.cwd()``: plugin.json runs the server
-# as ``uv run --directory ${CLAUDE_PLUGIN_ROOT}``, and uv chdirs before exec, so
-# for every plugin user the cwd is the z-spec checkout. It is fixed for the life
-# of the process, so one resolution serves the session.
-_PROJECT_ROOT = ProjectRoot.resolve().path
-
-# What the directory-taking tools default to. A ``"."`` default meant the cwd,
-# which is that same checkout: ``/z-spec:enable`` deposited the guide, wrote the
-# marker, and edited CLAUDE.md inside z-spec's own repo and reported success
-# while the user's repo went untouched.
-_PROJECT_DIR = str(_PROJECT_ROOT)
-
-# The one gate (punt-kit tool-enable-disable.md §2.3). The marker under the
-# project root is re-read on every call, so no state outlives an ``enable`` run.
-_GATE = EnablementGate(_PROJECT_ROOT)
-
-# One per MCP server process: the persistent applet-identity lux client, the display
-# every render tool shares, and the menu listener. Constructed lazily-connecting,
-# so a down luxd never blocks import or the check/test/animate tool surface. It
-# is handed the same gate the tools are guarded by, so the menu answers to the
-# marker exactly as they do, and re-reads it — never a startup snapshot.
-_SESSION = ZSpecLuxSession(_GATE.is_open, cwd=_PROJECT_ROOT)
+_PROCESS = ServerProcess.resolve()
+_PROJECT_DIR = _PROCESS.directory
+_GATE = _PROCESS.gate
+_SESSION = _PROCESS.session
 
 
 @asynccontextmanager
@@ -186,6 +165,32 @@ def model_check(
 
 @mcp.tool()
 @_GATE.guard
+def verify(file: str, record: bool = False) -> str:
+    """Re-run a Z spec's recorded certification and check what its header claims.
+
+    The spec's leading comment block carries the run in a `certify:` directive
+    and its result in a `certified:` one. This deletes any stale `<stem>.fuzz`,
+    re-runs `fuzz -t`, re-runs probcli with the recorded flags, and compares
+    states, transitions and the operation census against the recorded counts.
+
+    Args:
+        file: Path to the .tex Z specification file.
+        record: Rewrite the `certified:` line with the counts this run
+            measured. Only a run that was itself sound is recorded — never one
+            that found a counter-example, stopped short, or left an operation
+            uncovered.
+
+    Returns:
+        JSON: {spec, verdict, recorded, measured, messages}. `verdict` is
+        "pass", "fail", or "header_invalid".
+    """
+    from punt_zspec.commands.verify import VerifyCommand
+
+    return VerifyCommand().run(Path(file), record=record).to_json()
+
+
+@mcp.tool()
+@_GATE.guard
 def doctor() -> str:
     """Report Z-toolkit environment health.
 
@@ -211,20 +216,14 @@ def show_z_spec(file: str) -> str:
     Returns:
         JSON with ok (bool) and scene_id on success, or error.
     """
-    from punt_zspec.applet import build_z_spec_scene
     from punt_zspec.commands.show import ShowCommand
+    from punt_zspec.scenes import spec_scene
 
-    def build(spec: Path, model: SpecModel, reports: SpecReports) -> object:
-        return build_z_spec_scene(
-            spec,
-            model,
-            report=reports.report,
-            fuzz=reports.fuzz,
-            partition=reports.partition,
-            audit=reports.audit,
-        )
-
-    return ShowCommand(build=build, display=_SESSION.display).run(Path(file)).to_json()
+    return (
+        ShowCommand(build=spec_scene, display=_SESSION.display)
+        .run(Path(file))
+        .to_json()
+    )
 
 
 @mcp.tool()
@@ -276,14 +275,11 @@ def browse(manifest: str) -> str:
     Returns:
         JSON with ok (bool), total lessons, and collection title.
     """
-    from punt_zspec.browser import build_browser_scene
     from punt_zspec.commands.browse import BrowseCommand
-
-    def build(collection: Collection, specs: list[tuple[SpecModel, Path]]) -> object:
-        return build_browser_scene(collection, specs)
+    from punt_zspec.scenes import collection_scene
 
     return (
-        BrowseCommand(build=build, display=_SESSION.display)
+        BrowseCommand(build=collection_scene, display=_SESSION.display)
         .run(Path(manifest))
         .to_json()
     )
