@@ -127,14 +127,14 @@ def test_an_incomplete_run_can_hide_a_real_violation() -> None:
     ``specs/hidden-deadlock-bad.tex`` has a genuine deadlock: at
     MAX_OPERATIONS=2000 probcli finds it. This transcript is the same
     specification at MAX_OPERATIONS=3, where the transition reaching it was
-    never computed. probcli reports no counter-example, ``deadlocked:0``,
+    never computed. probcli reports no counter-example, ``deadlocked 0``,
     ``ALL OPERATIONS COVERED``, and exits 0 — every signal a clean run gives.
     Only the incompleteness marker distinguishes the two.
     """
     output = _output("model-check-hidden-deadlock.out")
 
     assert "No counter example found" in output.text
-    assert "deadlocked:0" in output.text
+    assert "deadlocked 0" in output.text
     assert output.counter_example() is None
     assert output.check("model_check").status is not CheckStatus.passed
     assert output.check("model_check").status == CheckStatus.warning
@@ -158,16 +158,19 @@ def test_the_coverage_half_of_a_hiding_run_is_still_sound() -> None:
 
 
 def test_an_uncertified_run_still_reports_the_coverage_it_saw() -> None:
-    """Coverage is existential and monotone, so truncation cannot over-report it.
+    """Coverage is read independently of the incompleteness verdict.
 
-    More exploration only ever adds covered operations. A clean census from a
-    truncated run is therefore sound — and this run's census is not clean, so
-    the operation named here is the one the run did not reach.
+    ``model_check`` on this run is a warning — probcli did not certify every
+    transition — but the census it printed alongside that warning is read on
+    its own terms: real fire counts, not zeroes standing in for "not measured".
     """
-    coverage = _output("model-check-incomplete.out").coverage()
+    output = _output("model-check-incomplete.out")
+    coverage = output.coverage()
 
-    assert [op.name for op in coverage.operations if not op.covered] == ["EndSession"]
+    assert output.check("model_check").status == CheckStatus.warning
+    assert coverage.check().status == CheckStatus.passed
     assert coverage.operations  # the census was read, not discarded
+    assert all(op.times_fired > 0 for op in coverage.operations)
 
 
 def test_a_failing_init_fails_although_probcli_exits_zero() -> None:

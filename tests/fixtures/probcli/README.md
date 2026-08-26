@@ -5,7 +5,14 @@ absolute paths, and all. `TESTING.md` is explicit about why: a parser test
 whose fixture was written from memory passes while the parser is broken.
 Nothing in this directory may be hand-edited or hand-written.
 
-Captured with ProB CLI 1.15.1-final (SICStus 4.8.0, arm64-darwin).
+Captured with ProB CLI 1.16.0-final (SICStus 4.9.0, arm64-darwin). Earlier
+transcripts here were captured with 1.15.1-final, whose `-coverage` output was
+a single bracketed line (`[STATES (n),...,COVERED_OPERATIONS (m) Name:count,
+...]`). 1.16.0 replaced that with the multi-line `Coverage Information:` table
+these transcripts now show — a `CATEGORY HITS` block, then a
+`COVERED_OPERATIONS <n>` headline followed by `n` `Name count` lines, then an
+`UNCOVERED_OPERATIONS <m>` headline followed by `m` `Name -` lines. `-` is
+probcli's own sentinel for "never fired," not a parser invention.
 
 ## The transcripts
 
@@ -15,13 +22,13 @@ Every model-check row ran with
 | File | Source | What it holds |
 |------|--------|---------------|
 | `init.out` | `examples/search-panel.tex -init -p DEFAULT_SETSIZE 1` | the declared `Z operation:` list, no census |
-| `animate.out` | `examples/search-panel.tex -animate 20 -p DEFAULT_SETSIZE 1 -coverage` | a census with one uncovered operation |
-| `model-check-covered.out` | `examples/search-panel.tex` | `UNCOVERED_OPERATIONS (0)` |
-| `model-check-uncovered.out` | `specs/unreachable-operation-bad.tex` | `UNCOVERED_OPERATIONS (1),Freeze` |
-| `model-check-xi-uncovered.out` | `specs/xi-frame-bad.tex` | `UNCOVERED_OPERATIONS (1),RejectWithdraw` |
-| `model-check-counter-example.out` | `specs/deadlock-bad.tex` | `*** COUNTER EXAMPLE FOUND ***`, a one-step trace, and `UNCOVERED_OPERATIONS (1),Step` |
+| `animate.out` | `examples/search-panel.tex -animate 20 -p DEFAULT_SETSIZE 1 -coverage` | a census with several uncovered operations |
+| `model-check-covered.out` | `examples/search-panel.tex` | `UNCOVERED_OPERATIONS 0` |
+| `model-check-uncovered.out` | `specs/unreachable-operation-bad.tex` | `UNCOVERED_OPERATIONS 1` / `Freeze -` |
+| `model-check-xi-uncovered.out` | `specs/xi-frame-bad.tex` | `UNCOVERED_OPERATIONS 1` / `RejectWithdraw -` |
+| `model-check-counter-example.out` | `specs/deadlock-bad.tex` | `*** COUNTER EXAMPLE FOUND ***`, a one-step trace, and `UNCOVERED_OPERATIONS 1` / `Step -` |
 | `model-check-covered-then-deadlock.out` | `specs/covered-then-deadlock-bad.tex` | `ALL OPERATIONS COVERED` **and** a counter-example, in that order |
-| `model-check-incomplete.out` | `examples/claude-code.tex` at `MAX_OPERATIONS=200` | `model_check_incomplete` beside `No counter example found` |
+| `model-check-incomplete.out` | `examples/claude-code.tex` at `MAX_OPERATIONS=200` | `model_check_incomplete` beside `No counter example found`, with a clean (fully covered) census |
 | `model-check-hidden-deadlock.out` | `specs/hidden-deadlock-bad.tex` at `MAX_OPERATIONS=3` | a truncated run reporting no counter-example on a spec that **has** one |
 | `init-fails.out` | `specs/no-initial-state-bad.tex -init -p DEFAULT_SETSIZE 1` | `INITIALISATION FAILS` at exit 0 |
 | `cbc-assertions.out` | `examples/search-panel.tex -cbc_assertions` | no census — the run never asked |
@@ -79,12 +86,12 @@ trustworthy, and the difference is the whole reason that transcript is kept.
 **Existential claims survive truncation.** "This operation fired at least once"
 and "a counter-example exists" are both witnessed by something the run saw.
 More exploration only ever adds witnesses, so a truncated run can *under*-report
-them but never over-report. `UNCOVERED_OPERATIONS (0)` from an incomplete run is
+them but never over-report. `UNCOVERED_OPERATIONS 0` from an incomplete run is
 therefore sound, and arguably stronger: every operation fired despite the run
 being cut short.
 
-**Universal claims do not.** "No counter-example found", `deadlocked:0`, and
-`invariant_violated:0` are claims about *all* reachable states. A run that
+**Universal claims do not.** "No counter-example found", `deadlocked 0`, and
+`invariant_violated 0` are claims about *all* reachable states. A run that
 stopped short cannot establish any of them, however clean the output reads.
 
 That a truncated run **can** hide a real violation is not deduced, it is
@@ -97,11 +104,17 @@ ALL OPERATIONS COVERED
 % Model checking finished, all open states visited
 States analysed: 4
 No counter example found. However, not all transitions were computed !
-[STATES (5),deadlocked:0,...,UNCOVERED_OPERATIONS (0)]
+
+Coverage Information:
+CATEGORY HITS
+STATES 5
+deadlocked 0
+...
+UNCOVERED_OPERATIONS 0
 probcli exit: 0
 ```
 
-Every signal a clean run gives — `deadlocked:0`, full coverage, all open states
+Every signal a clean run gives — `deadlocked 0`, full coverage, all open states
 visited, exit 0 — on a specification that deadlocks. Only the incompleteness
 marker separates the two runs.
 
