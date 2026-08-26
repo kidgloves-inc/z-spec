@@ -25,10 +25,15 @@ from typing import TYPE_CHECKING, Any, Self, final
 from punt_zspec.types import CheckStatus
 
 if TYPE_CHECKING:
-    from punt_zspec.directives import CertifiedCounts
+    from punt_zspec.certification import CertifiedCounts
     from punt_zspec.prob_output import ProbOutput
 
 __all__ = ["RunCounts", "Verdict", "VerifyReport"]
+
+# The prefixes every run fault carries, and the marker ``recordable`` reads to
+# tell a fault from a count disagreement.
+_MODEL_CHECK = "model check: "
+_COVERAGE = "coverage: "
 
 
 class Verdict(StrEnum):
@@ -115,7 +120,7 @@ class VerifyReport:
         return cls(
             spec=spec,
             verdict=Verdict.failed,
-            recorded=_recorded(recorded),
+            recorded=cls._claimed(recorded),
             measured=None,
             messages=(reason,),
         )
@@ -125,13 +130,13 @@ class VerifyReport:
         """Return the verdict on one certifying run against its header."""
         measured = RunCounts.measured(output)
         messages = [
-            *_run_faults(output),
-            *measured.disagreements(_recorded(recorded)),
+            *cls._faults(output),
+            *measured.disagreements(cls._claimed(recorded)),
         ]
         return cls(
             spec=spec,
             verdict=Verdict.failed if messages else Verdict.passed,
-            recorded=_recorded(recorded),
+            recorded=cls._claimed(recorded),
             measured=measured,
             messages=tuple(messages),
         )
@@ -151,7 +156,7 @@ class VerifyReport:
         such a run the only complaints are count disagreements, which is
         exactly what recording resolves.
         """
-        return self.measured is not None and not _blocking(self.messages)
+        return self.measured is not None and not self._has_fault()
 
     def to_dict(self) -> dict[str, Any]:  # PY-TS-14 OK: JSON wire boundary
         """Return the report as the JSON object every surface publishes."""
@@ -187,35 +192,31 @@ class VerifyReport:
             [f"verify: {self.spec} {headline}", *(f"  {m}" for m in self.messages)]
         )
 
+    def _has_fault(self) -> bool:
+        """Return whether any message is a fault rather than a count disagreement."""
+        return any(m.startswith((_MODEL_CHECK, _COVERAGE)) for m in self.messages)
 
-# The prefixes ``judge`` gives the faults that are not count disagreements.
-# ``recordable`` tests for them by prefix, so a fault added to ``_run_faults``
-# without one would silently become recordable.
-_MODEL_CHECK = "model check: "
-_COVERAGE = "coverage: "
+    @staticmethod
+    def _claimed(counts: CertifiedCounts) -> RunCounts:
+        """Return a header's claim in the same shape as a measurement."""
+        return RunCounts(
+            states=counts.states,
+            transitions=counts.transitions,
+            operations=counts.operations,
+        )
 
+    @staticmethod
+    def _faults(output: ProbOutput) -> list[str]:
+        """Return what is wrong with the run itself, ignoring the recorded counts.
 
-def _blocking(messages: tuple[str, ...]) -> bool:
-    """Return whether any message is a fault rather than a count disagreement."""
-    return any(m.startswith((_MODEL_CHECK, _COVERAGE)) for m in messages)
-
-
-def _run_faults(output: ProbOutput) -> list[str]:
-    """Return what is wrong with the run itself, ignoring the recorded counts."""
-    faults: list[str] = []
-    run = output.check("model_check")
-    if run.status is not CheckStatus.passed:
-        faults.append(f"{_MODEL_CHECK}{run.detail}")
-    census = output.coverage().check()
-    if census.status is not CheckStatus.passed:
-        faults.append(f"{_COVERAGE}{census.detail}")
-    return faults
-
-
-def _recorded(counts: CertifiedCounts) -> RunCounts:
-    """Return a header's claim in the same shape as a measurement."""
-    return RunCounts(
-        states=counts.states,
-        transitions=counts.transitions,
-        operations=counts.operations,
-    )
+        Every fault carries one of the two prefixes ``_has_fault`` tests for, so
+        a fault added here without one would silently become recordable.
+        """
+        faults: list[str] = []
+        run = output.check("model_check")
+        if run.status is not CheckStatus.passed:
+            faults.append(f"{_MODEL_CHECK}{run.detail}")
+        census = output.coverage().check()
+        if census.status is not CheckStatus.passed:
+            faults.append(f"{_COVERAGE}{census.detail}")
+        return faults

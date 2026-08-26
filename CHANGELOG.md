@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **The CLI is a package now, one module per family of verbs.** `__main__.py`
+  had reached 285 of its 300 permitted lines with `verify` in it and
+  `export-traces` still to come, so the next verb had nowhere to go. `app.py`
+  holds the Typer application and the four things every verb shares — the
+  argument declarations, `unwrap`, the report renderer, the enablement
+  renderer — and `prob_verbs`, `report_verbs`, `display_verbs` and `repo_verbs`
+  hold the verbs. `__main__.py` is eleven lines that re-export `app`, because
+  the console script names it and both the parity guard and the tests address
+  the CLI through it.
+
+  Importing a verb module is what registers its verbs, which puts a whole class
+  of defect outside the type checker's reach: a module dropped from the
+  registration list takes its verbs off the CLI without breaking one import.
+  So the list is data (`VERB_MODULES`), it is discovered against the directory
+  by a test, and `mcp` — the one verb no capability backs, and therefore the one
+  the parity guard cannot see — is named in a test of its own. No verb, flag,
+  argument or exit status changed.
+
 ### Added
 
 - **`z-spec verify` — a specification's certification claim, re-run.** A spec

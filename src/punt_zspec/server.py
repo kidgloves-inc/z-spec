@@ -217,10 +217,10 @@ def show_z_spec(file: str) -> str:
         JSON with ok (bool) and scene_id on success, or error.
     """
     from punt_zspec.commands.show import ShowCommand
-    from punt_zspec.scenes import spec_scene
+    from punt_zspec.scenes import Scenes
 
     return (
-        ShowCommand(build=spec_scene, display=_SESSION.display)
+        ShowCommand(build=Scenes.spec, display=_SESSION.display)
         .run(Path(file))
         .to_json()
     )
@@ -276,10 +276,10 @@ def browse(manifest: str) -> str:
         JSON with ok (bool), total lessons, and collection title.
     """
     from punt_zspec.commands.browse import BrowseCommand
-    from punt_zspec.scenes import collection_scene
+    from punt_zspec.scenes import Scenes
 
     return (
-        BrowseCommand(build=collection_scene, display=_SESSION.display)
+        BrowseCommand(build=Scenes.collection, display=_SESSION.display)
         .run(Path(manifest))
         .to_json()
     )

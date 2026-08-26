@@ -12,12 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from punt_zspec.directives import (
+from punt_zspec.certification import (
     CertifiedCounts,
     CertifyDirective,
     DirectiveError,
-    SpecHeader,
 )
+from punt_zspec.directives import SpecHeader
 
 _CERTIFY = "% certify: probcli -mc 100000 -nodead -p DEFAULT_SETSIZE 1 spec.fuzz"
 _CERTIFIED = "% certified: 8 states, 39 transitions, 13 operations -- a good run"

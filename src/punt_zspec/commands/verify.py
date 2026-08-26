@@ -7,8 +7,9 @@ from pathlib import Path
 from typing import Protocol, Self, final
 
 from punt_zspec.atomic_file import AtomicFile
+from punt_zspec.certification import CertifiedCounts, DirectiveError
 from punt_zspec.commands.result import CommandError, CommandFailure, CommandResult
-from punt_zspec.directives import CertifiedCounts, DirectiveError, SpecHeader
+from punt_zspec.directives import SpecHeader
 from punt_zspec.fuzz import resolve_fuzz, run_fuzz
 from punt_zspec.prob import probcli_version, resolve_probcli, run_certify
 from punt_zspec.prob_output import ProbOutput
@@ -19,6 +20,10 @@ from punt_zspec.verification import VerifyReport
 # and a stale one is the quiet failure this command is built to avoid: probcli
 # would certify the types of whatever the spec used to say.
 _FUZZ_SUFFIX = ".fuzz"
+
+# Where the header stops. A ``certified:`` line below it is LaTeX, not a
+# directive, and rewriting one would edit the document rather than its claim.
+_PREAMBLE = "\\documentclass"
 
 
 class BinaryResolver(Protocol):
@@ -99,7 +104,9 @@ class VerifyCommand:
         typed = self._retype(spec, fuzz_binary)
         if not typed.ok:
             return CommandResult.ok(
-                VerifyReport.refused(spec.name, header.certified, _fuzz_failure(typed))
+                VerifyReport.refused(
+                    spec.name, header.certified, self._type_errors(typed)
+                )
             )
 
         output = self._certify(spec, prob_binary, header.certify.probcli_args())
@@ -157,34 +164,36 @@ class VerifyCommand:
             operations=measured.operations,
             prose=recorded.prose,
         ).render(stamp)
-        _rewrite_certified(spec, fresh)
+        self._rewrite_certified(spec, fresh)
 
+    @staticmethod
+    def _type_errors(result: FuzzResult) -> str:
+        """Return the type errors as one line, so probcli never certifies them."""
+        errors = "; ".join(f"{e.line}:{e.column}: {e.message}" for e in result.errors)
+        return f"fuzz: {errors or 'type-check failed'}"
 
-def _fuzz_failure(result: FuzzResult) -> str:
-    """Return the type errors as one line, so probcli is never asked to certify them."""
-    errors = "; ".join(f"{e.line}:{e.column}: {e.message}" for e in result.errors)
-    return f"fuzz: {errors or 'type-check failed'}"
+    @classmethod
+    def _rewrite_certified(cls, spec: Path, line: str) -> None:
+        """Replace the header's ``certified:`` line and nothing else.
 
+        Through ``AtomicFile`` because the spec is a file a person has open in
+        an editor: an interrupted write here truncates the specification, not a
+        report that can be regenerated.
+        """
+        handle = AtomicFile(spec)
+        with handle.locked():
+            lines = handle.read().splitlines(keepends=True)
+            for index, existing in enumerate(lines):
+                if existing.lstrip().startswith(_PREAMBLE):
+                    return
+                if cls._is_certified(existing):
+                    ending = existing[len(existing.rstrip("\r\n")) :]
+                    lines[index] = line + ending
+                    handle.write("".join(lines))
+                    return
 
-def _rewrite_certified(spec: Path, line: str) -> None:
-    """Replace the header's ``certified:`` line and nothing else."""
-    handle = AtomicFile(spec)
-    with handle.locked():
-        source = handle.read()
-        lines = source.splitlines(keepends=True)
-        for index, existing in enumerate(lines):
-            if existing.lstrip().startswith("\\documentclass"):
-                break
-            if _is_certified(existing):
-                ending = existing[len(existing.rstrip("\r\n")) :]
-                lines[index] = line + ending
-                handle.write("".join(lines))
-                return
-
-
-def _is_certified(line: str) -> bool:
-    """Return whether a header line is the ``certified:`` directive."""
-    stripped = line.strip()
-    return stripped.startswith("%") and stripped.removeprefix("%").lstrip().startswith(
-        "certified:"
-    )
+    @staticmethod
+    def _is_certified(line: str) -> bool:
+        """Return whether a header line is the ``certified:`` directive."""
+        stripped = line.strip().removeprefix("%").lstrip()
+        return line.strip().startswith("%") and stripped.startswith("certified:")
