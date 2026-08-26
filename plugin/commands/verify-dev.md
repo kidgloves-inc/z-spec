@@ -82,6 +82,10 @@ measured none. Never render a `null` as a zero.
 Three verdicts, and they mean different things:
 
 - `pass` → `verify: <name> OK — <n> states, <m> transitions, <k> operations`.
+- a `--record` run that wrote the counts → `verify: <name> RECORDED — …`
+  and the counts it replaced. The run disagreed with the header, which is
+  why there was anything to record, but the disagreement is settled by the
+  time anyone reads the line — do not report it as a failure.
 - `fail` → `verify: <name> FAIL`, then one indented line per message. A count
   disagreement means the specification has changed since it was certified and
   the header is stale. Any other message means the run itself failed, and the
@@ -104,10 +108,11 @@ Read the messages before proposing anything:
 | `coverage: never fired: X` | `X` is unreachable — dead specification | fix the operation's precondition or the invariant that forbids it |
 
 Only the first row is a `--record` situation. `--record` writes the measured
-counts and today's date and probcli version into the header, and it **refuses**
-a run that found a counter-example, stopped short, or left an operation
-uncovered — recording those would put the word "certified" on a specification
-that is not.
+counts and today's date and probcli version into the header and reports
+success: the caller asked for the header to be settled and it was. It
+**refuses** a run that found a counter-example, stopped short, or left an
+operation uncovered — recording those would put the word "certified" on a
+specification that is not — and then reports the failure like any other.
 
 ## Reference
 

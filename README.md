@@ -270,8 +270,11 @@ case the message names the exact lines to add.
 
 `--record` rewrites the `certified:` line in place with the measured counts,
 today's date and the probcli version, preserving the author's own prose and
-every other byte of the file. It refuses a run that was itself faulty: recording
-a counter-example would be writing "certified" onto a specification that is not.
+every other byte of the file, and exits **0** whenever it wrote them — the
+caller asked for the header to be settled and it was, so exiting non-zero would
+abort the script that requested the update. It refuses a run that was itself
+faulty, and then exits 1 like any other failure: recording a counter-example
+would be writing "certified" onto a specification that is not.
 `--json` emits `{spec, verdict, recorded, measured, messages}`, with `recorded`
 and `measured` `null` rather than zero where there is nothing to report.
 

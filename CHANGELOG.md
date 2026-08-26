@@ -96,9 +96,12 @@ All notable changes to this project will be documented in this file.
   `--record` rewrites only the `certified:` line, in place, with the measured
   counts and a `(probcli <version>, <date>)` stamp; it keeps the author's prose,
   replaces a previous stamp rather than appending a second, and leaves every
-  other byte of the file alone. It **refuses** a run that found a
-  counter-example, stopped short, or left an operation uncovered: recording
-  those would be writing the word "certified" onto a specification that is not.
+  other byte of the file alone. It exits **0** whenever it wrote them, drifted
+  or not — the caller asked for the header to be settled and it was, and exiting
+  non-zero there would abort the script that requested the update. It
+  **refuses** a run that found a counter-example, stopped short, or left an
+  operation uncovered, and reports that failure like any other: recording those
+  would be writing the word "certified" onto a specification that is not.
   `--json` emits `{spec, verdict, recorded, measured, messages}` with `recorded`
   and `measured` `null` rather than zero where there is nothing to report.
 

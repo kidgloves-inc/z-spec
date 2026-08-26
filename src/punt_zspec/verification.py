@@ -168,6 +168,29 @@ class VerifyReport:
             "messages": list(self.messages),
         }
 
+    def render_recorded(self) -> str:
+        """Return the summary for a run whose counts were written to the header.
+
+        A separate headline from ``render``: the run disagreed with the header,
+        which is why there was anything to record, but the disagreement is now
+        settled and saying FAIL beside an exit status of 0 would tell the reader
+        two different things about the same run.
+        """
+        measured = self.measured
+        counts = measured.to_dict() if measured is not None else {}
+        summary = (
+            f"verify: {self.spec} RECORDED — {counts.get('states', 0)} states, "
+            f"{counts.get('transitions', 0)} transitions, "
+            f"{counts.get('operations', 0)} operations"
+        )
+        was = self.recorded
+        if was is None or was == measured:
+            return summary
+        return (
+            f"{summary}\n  was: {was.states} states, {was.transitions} "
+            f"transitions, {was.operations} operations"
+        )
+
     def render(self) -> str:
         """Return the human-facing summary, one complaint per line.
 

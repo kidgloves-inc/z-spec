@@ -319,6 +319,49 @@ def test_verify_exit_code_follows_the_verdict(
     assert result.exit_code == code
 
 
+# A drifted header, a run that recorded nothing, and a spec that already
+# agreed. Only the middle one leaves anything for the caller to act on.
+_DRIFTED = ("fail", ("states: header says 1, this run measured 8",), 0)
+_FAULTY = ("fail", ("coverage: never fired: Freeze",), 1)
+_AGREED = ("pass", (), 0)
+
+
+@pytest.mark.parametrize(
+    ("verdict", "messages", "code"),
+    [_DRIFTED, _FAULTY, _AGREED],
+    ids=["recorded-a-drifted-header", "recorded-nothing", "already-agreed"],
+)
+def test_verify_record_exits_zero_when_it_recorded(
+    verdict: str, messages: tuple[str, ...], code: int, spec: Path
+) -> None:
+    """The caller asked for the header to be settled; exiting non-zero after
+    settling it would abort the very script that requested the update.
+
+    A run that recorded nothing -- a counter-example, a truncated exploration,
+    an unreachable operation -- still fails, because nothing was settled and
+    the specification is what needs the attention.
+    """
+    from punt_zspec.verification import RunCounts, Verdict, VerifyReport
+
+    counts = RunCounts(states=8, transitions=39, operations=13)
+    report = VerifyReport(
+        spec="s.tex",
+        verdict=Verdict(verdict),
+        recorded=counts,
+        measured=counts,
+        messages=messages,
+    )
+
+    class _Stub:
+        def run(self, _spec: Path, *, record: bool = False) -> object:
+            return CommandResult.ok(report)
+
+    with patch("punt_zspec.commands.verify.VerifyCommand", _Stub):
+        result = _RUNNER.invoke(app, ["verify", str(spec), "--record"])
+
+    assert result.exit_code == code
+
+
 def test_verify_record_flag_reaches_the_command(spec: Path) -> None:
     from punt_zspec.verification import Verdict
 
@@ -407,3 +450,35 @@ def test_export_traces_out_reaches_the_command(spec: Path, tmp_path: Path) -> No
         _RUNNER.invoke(app, ["export-traces", str(spec)])
 
     assert seen == [tmp_path, None]
+
+
+def test_verify_record_says_it_recorded_rather_than_that_it_failed(
+    spec: Path,
+) -> None:
+    """FAIL beside an exit status of 0 tells the reader two different things.
+
+    The run disagreed with the header -- that is why there was anything to
+    record -- but the disagreement is settled by the time anyone reads the
+    line.
+    """
+    from punt_zspec.verification import RunCounts, Verdict, VerifyReport
+
+    report = VerifyReport(
+        spec="s.tex",
+        verdict=Verdict.failed,
+        recorded=RunCounts(states=1, transitions=2, operations=3),
+        measured=RunCounts(states=8, transitions=39, operations=13),
+        messages=("states: header says 1, this run measured 8",),
+    )
+
+    class _Stub:
+        def run(self, _spec: Path, *, record: bool = False) -> object:
+            return CommandResult.ok(report)
+
+    with patch("punt_zspec.commands.verify.VerifyCommand", _Stub):
+        result = _RUNNER.invoke(app, ["verify", str(spec), "--record"])
+
+    assert result.exit_code == 0
+    assert "RECORDED" in result.stdout
+    assert "FAIL" not in result.stdout
+    assert "was: 1 states, 2 transitions, 3 operations" in result.stdout

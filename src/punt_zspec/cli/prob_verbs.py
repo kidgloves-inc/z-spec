@@ -137,10 +137,18 @@ class ProbVerbs:
         from punt_zspec.verification import Verdict
 
         report = Surface.unwrap(VerifyCommand().run(file, record=record))
+        written = record and report.recordable
         if as_json:
             typer.echo(json.dumps(report.to_dict(), indent=2))
+        elif written:
+            typer.echo(report.render_recorded())
         else:
             typer.echo(report.render(), err=not report.ok)
+        if written:
+            # The caller asked for the header to be settled and it was, so
+            # there is nothing left for them to act on. Exiting non-zero here
+            # would abort the very script that requested the update.
+            return
         if report.verdict is Verdict.header_invalid:
             raise typer.Exit(2)
         if not report.ok:
