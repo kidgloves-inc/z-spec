@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from punt_zspec.commands.options import AnimateOptions, ProbOptions
+from punt_zspec.options import AnimateOptions, ProbOptions
 
 
 def test_prob_options_defaults() -> None:
@@ -13,6 +13,8 @@ def test_prob_options_defaults() -> None:
     assert opts.setsize == 2
     assert opts.max_ops == 1000
     assert opts.timeout_ms == 30000
+    # Above probcli's own 4, which is the whole point of carrying the knob.
+    assert opts.max_inits == 50
 
 
 def test_animate_options_defaults() -> None:

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from punt_zspec.options import ProbOptions
 from punt_zspec.prob import (
     resolve_probcli,
     run_animate,
@@ -120,6 +121,82 @@ def test_animate_passes_the_coverage_flag(tmp_path: Path) -> None:
     animate_argv = [a for a in _recorded_argv(run.call_args_list) if "-animate" in a]
     assert animate_argv
     assert all("-coverage" in argv for argv in animate_argv)
+
+
+# ---------------------------------------------------------------------------
+# Every exhaustive run bounds its initial states as well as its transitions
+# ---------------------------------------------------------------------------
+
+
+def _pairs(argv: list[str]) -> dict[str, str]:
+    """Return the ``-p NAME VALUE`` preferences an argv sets."""
+    return {argv[i + 1]: argv[i + 2] for i, part in enumerate(argv) if part == "-p"}
+
+
+def test_model_check_bounds_initialisations(tmp_path: Path) -> None:
+    """MAX_OPERATIONS alone leaves a nondeterministic Init capped at probcli's 4.
+
+    The shortfall is in the initial states, not in the transitions out of them,
+    so no MAX_OPERATIONS repairs it: the run reports model_check_incomplete and
+    the specification can never be certified.
+    """
+    mock = _mock_run({"-init": _INIT, "-model_check": _MODEL_CHECK_COVERED})
+    with patch("subprocess.run", side_effect=mock) as run:
+        run_model_check(_spec(tmp_path), _BINARY)
+
+    checked = [a for a in _recorded_argv(run.call_args_list) if "-model_check" in a]
+    assert checked, "no model_check run was issued"
+    for argv in checked:
+        assert _pairs(argv)["MAX_INITIALISATIONS"] == "50"
+
+
+def test_full_suite_bounds_initialisations(tmp_path: Path) -> None:
+    mock = _mock_run(
+        {
+            "-init": _INIT,
+            "-animate": _ANIMATE,
+            "-cbc_assertions": _CBC_ASSERTIONS,
+            "-cbc_deadlock": _CBC_DEADLOCK,
+            "-model_check": _MODEL_CHECK_COVERED,
+        }
+    )
+    with patch("subprocess.run", side_effect=mock) as run:
+        run_full_suite(_spec(tmp_path), _BINARY)
+
+    checked = [a for a in _recorded_argv(run.call_args_list) if "-model_check" in a]
+    assert checked
+    for argv in checked:
+        assert _pairs(argv)["MAX_INITIALISATIONS"] == "50"
+
+
+def test_max_inits_reaches_probcli_verbatim(tmp_path: Path) -> None:
+    """A caller's own bound is passed through, not clamped to the default."""
+    mock = _mock_run({"-init": _INIT, "-model_check": _MODEL_CHECK_COVERED})
+    with patch("subprocess.run", side_effect=mock) as run:
+        run_model_check(_spec(tmp_path), _BINARY, ProbOptions(max_inits=9))
+
+    checked = [a for a in _recorded_argv(run.call_args_list) if "-model_check" in a]
+    assert _pairs(checked[0])["MAX_INITIALISATIONS"] == "9"
+
+
+def test_the_three_bounds_are_distinct_preferences(tmp_path: Path) -> None:
+    """Each bound reaches its own probcli preference name.
+
+    A single wrong name here is invisible: probcli ignores an unknown
+    preference and the run still finishes, just without the bound raised.
+    """
+    options = ProbOptions(setsize=3, max_ops=77, max_inits=11, timeout_ms=4200)
+    mock = _mock_run({"-init": _INIT, "-model_check": _MODEL_CHECK_COVERED})
+    with patch("subprocess.run", side_effect=mock) as run:
+        run_model_check(_spec(tmp_path), _BINARY, options)
+
+    checked = [a for a in _recorded_argv(run.call_args_list) if "-model_check" in a]
+    assert _pairs(checked[0]) == {
+        "DEFAULT_SETSIZE": "3",
+        "MAX_OPERATIONS": "77",
+        "MAX_INITIALISATIONS": "11",
+        "TIME_OUT": "4200",
+    }
 
 
 # ---------------------------------------------------------------------------

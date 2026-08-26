@@ -211,9 +211,9 @@ JSON, so a plugin, an agent, and a human at a terminal all reach the same engine
 | Tool | Description |
 |------|-------------|
 | `check(file)` | Type-check with fuzz, saves `.fuzz.json` |
-| `test(file, setsize, max_ops, timeout)` | Full probcli suite, saves `.report.json` |
+| `test(file, setsize, max_ops, max_inits, timeout)` | Full probcli suite, saves `.report.json` |
 | `animate(file, steps, setsize)` | Animate only, saves `.report.json` |
-| `model_check(file, setsize, max_ops, timeout)` | Model-check only, saves `.report.json` |
+| `model_check(file, setsize, max_ops, max_inits, timeout)` | Model-check only, saves `.report.json` |
 | `doctor()` | Report fuzz/probcli presence, version, and health |
 | `get_report(file)` | Load an existing ProB report |
 | `save_partition_report(file, report_json)` | Validate + persist an authored partition report |

@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol, Self, final
 
-from punt_zspec.commands.options import ProbOptions
 from punt_zspec.commands.result import CommandError, CommandFailure, CommandResult
+from punt_zspec.options import ProbOptions
 from punt_zspec.prob import resolve_probcli, run_model_check
 from punt_zspec.report import save_report
 from punt_zspec.types import ProbReport
@@ -25,14 +25,7 @@ class ModelCheckRunner(Protocol):
     """Model-check a spec and return the resulting report."""
 
     def __call__(
-        self,
-        spec: Path,
-        binary: Path,
-        /,
-        *,
-        setsize: int,
-        max_ops: int,
-        timeout_ms: int,
+        self, spec: Path, binary: Path, options: ProbOptions, /
     ) -> ProbReport: ...
 
 
@@ -82,12 +75,6 @@ class ModelCheckCommand:
                     hint="Set $PROBCLI or add probcli to PATH.",
                 )
             )
-        report = self._run(
-            spec,
-            binary,
-            setsize=options.setsize,
-            max_ops=options.max_ops,
-            timeout_ms=options.timeout_ms,
-        )
+        report = self._run(spec, binary, options)
         self._persist(spec, report)
         return CommandResult.ok(report)

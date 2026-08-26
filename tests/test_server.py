@@ -14,9 +14,22 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from punt_lux import HubUnavailableError
 
 from punt_zspec.commands.enablement import RepoEnablement
+from punt_zspec.commands.result import CommandResult
 from punt_zspec.gate import EnablementGate
 from punt_zspec.lux import ZSpecLuxSession
 from punt_zspec.server import mcp
+from punt_zspec.types import ProbReport
+
+_EMPTY_REPORT = ProbReport(
+    timestamp="2020-01-01T00:00:00+00:00",
+    probcli_version="1.0.0",
+    setsize=2,
+    checks=[],
+    operations=[],
+    counter_example=None,
+    states_analysed=0,
+    transitions_fired=0,
+)
 
 if TYPE_CHECKING:
     import pytest
@@ -587,3 +600,55 @@ def test_the_menu_follows_the_project_marker_without_a_reconnect(
         return was_off, is_on
 
     assert asyncio.run(scenario()) == (True, True)
+
+
+# ---------------------------------------------------------------------------
+# the probcli tuning knobs reach the engine from the tool surface
+# ---------------------------------------------------------------------------
+
+
+def _recording_command(seen: list[Any]) -> type:
+    """Return a stand-in command class that records the options it was given."""
+
+    class _Recorder:
+        def run(self, _spec: Path, options: Any) -> Any:
+            seen.append(options)
+            return CommandResult.ok(_EMPTY_REPORT)
+
+    return _Recorder
+
+
+def test_model_check_tool_threads_every_bound(tmp_path: Path) -> None:
+    """A knob the tool accepts but drops is worse than one it never offered.
+
+    ``max_inits`` in particular fails silently: the run still finishes, just
+    with probcli's own cap of 4 initial states, so the caller sees
+    model_check_incomplete and no evidence of what ignored the request.
+    """
+    from punt_zspec.options import ProbOptions
+    from punt_zspec.server import model_check
+
+    tex = tmp_path / "spec.tex"
+    tex.write_text("dummy")
+    seen: list[Any] = []
+
+    with patch(
+        "punt_zspec.commands.model_check.ModelCheckCommand", _recording_command(seen)
+    ):
+        model_check(str(tex), setsize=3, max_ops=77, max_inits=11, timeout=4200)
+
+    assert seen == [ProbOptions(setsize=3, max_ops=77, max_inits=11, timeout_ms=4200)]
+
+
+def test_test_tool_threads_every_bound(tmp_path: Path) -> None:
+    from punt_zspec.options import ProbOptions
+    from punt_zspec.server import test as test_tool
+
+    tex = tmp_path / "spec.tex"
+    tex.write_text("dummy")
+    seen: list[Any] = []
+
+    with patch("punt_zspec.commands.test.TestCommand", _recording_command(seen)):
+        test_tool(str(tex), setsize=3, max_ops=77, max_inits=11, timeout=4200)
+
+    assert seen == [ProbOptions(setsize=3, max_ops=77, max_inits=11, timeout_ms=4200)]

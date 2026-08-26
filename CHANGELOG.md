@@ -10,6 +10,33 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- **A nondeterministic `Init` could never be certified.** `_model_check_args`
+  passed `MAX_OPERATIONS` and `TIME_OUT` to probcli but never
+  `MAX_INITIALISATIONS`, so every model check ran against probcli's own
+  default of four initial states. A specification whose `Init` has more than
+  four solutions therefore reported `model_check_incomplete` and exited 1, and
+  no amount of `--max-ops` repaired it: the shortfall is in the initial states,
+  not in the transitions out of them, and probcli names them with a different
+  preference. `z-spec test`, `z-spec model-check`, the `test` and `model_check`
+  MCP tools and `tools/model_check_spec.py` all take `--max-inits` /
+  `max_inits` now, defaulting to 50. The bound reaches probcli as
+  `-p MAX_INITIALISATIONS <n>`, which is pinned by a test asserting the argv
+  rather than the report — an ignored preference changes no output, so nothing
+  downstream of the run can see the difference between a bound that was raised
+  and one that was silently dropped.
+
+  The knobs moved with it. `ProbOptions` and `AnimateOptions` left
+  `commands/options.py` for `punt_zspec/options.py`, above both the wrapper and
+  the command layer, and `prob.py`'s runners take the object instead of a
+  parameter each: `run_model_check(spec, binary, options)` rather than
+  `run_model_check(spec, binary, setsize, max_ops, timeout_ms)`. Adding a
+  preference is now a field, not a fifth positional argument on four
+  signatures. The CLI's failure rendering was deduplicated in the same pass —
+  ten verbs printed the same failure four different ways, with the hint or
+  without it, and which remedy a user was offered depended on which verb had
+  failed.
+
+
 - **The coverage check always failed against probcli 1.16.0** --- probcli
   replaced its single-line bracketed `-coverage` census
   (`[STATES (n),...,COVERED_OPERATIONS (m) Name:count,...]`) with a

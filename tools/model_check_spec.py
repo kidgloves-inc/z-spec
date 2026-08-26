@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from punt_zspec.commands.model_check import ModelCheckCommand
-from punt_zspec.commands.options import ProbOptions
+from punt_zspec.options import ProbOptions
 from punt_zspec.types import ProbReport
 
 
@@ -27,6 +27,16 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         type=int,
         default=200,
         help="probcli MAX_OPERATIONS: transitions enumerated per operation",
+    )
+    parser.add_argument(
+        "--max-inits",
+        type=int,
+        default=50,
+        help=(
+            "probcli MAX_INITIALISATIONS: initial states enumerated. probcli's "
+            "own default of 4 caps a nondeterministic Init and the run then "
+            "reports model_check_incomplete."
+        ),
     )
     parser.add_argument(
         "--timeout",
@@ -58,7 +68,10 @@ def main(argv: list[str] | None = None) -> int:
     result = ModelCheckCommand().run(
         args.spec,
         ProbOptions(
-            setsize=args.setsize, max_ops=args.max_ops, timeout_ms=args.timeout
+            setsize=args.setsize,
+            max_ops=args.max_ops,
+            max_inits=args.max_inits,
+            timeout_ms=args.timeout,
         ),
     )
     err = result.error

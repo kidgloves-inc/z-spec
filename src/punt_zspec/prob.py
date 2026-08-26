@@ -8,6 +8,7 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
+from punt_zspec.options import AnimateOptions, ProbOptions
 from punt_zspec.prob_output import ProbOutput
 from punt_zspec.types import CheckResult, ProbReport
 
@@ -29,6 +30,10 @@ _COVERAGE = "-coverage"
 # approaches this cap, re-measure the corpus and raise both together rather
 # than raising TIMEOUT alone.
 _PROCESS_TIMEOUT_S = 600
+
+# The knobs a caller that states none gets; frozen, so one instance serves all.
+_DEFAULT_PROB = ProbOptions()
+_DEFAULT_ANIMATE = AnimateOptions()
 
 
 def resolve_probcli() -> Path | None:
@@ -73,19 +78,22 @@ def _run_probcli(
     return ProbOutput.of(completed)
 
 
-def _model_check_args(setsize: int, max_ops: int, timeout_ms: int) -> list[str]:
+def _model_check_args(options: ProbOptions) -> list[str]:
     """Return the probcli arguments for a coverage-reporting model check."""
     return [
         "-model_check",
         "-p",
         "DEFAULT_SETSIZE",
-        str(setsize),
+        str(options.setsize),
         "-p",
         "MAX_OPERATIONS",
-        str(max_ops),
+        str(options.max_ops),
+        "-p",
+        "MAX_INITIALISATIONS",
+        str(options.max_inits),
         "-p",
         "TIME_OUT",
-        str(timeout_ms),
+        str(options.timeout_ms),
         _COVERAGE,
     ]
 
@@ -97,19 +105,19 @@ def run_init(tex_path: Path, binary: Path, setsize: int = 2) -> ProbOutput:
     )
 
 
+def _animate_args(options: AnimateOptions) -> list[str]:
+    """Return the probcli arguments for a coverage-reporting animation."""
+    steps, setsize = str(options.steps), str(options.setsize)
+    return ["-animate", steps, "-p", "DEFAULT_SETSIZE", setsize, _COVERAGE]
+
+
 def run_animate(
-    tex_path: Path,
-    binary: Path,
-    steps: int = 20,
-    setsize: int = 2,
+    tex_path: Path, binary: Path, options: AnimateOptions = _DEFAULT_ANIMATE
 ) -> ProbReport:
     """Run probcli -animate and return a partial report."""
+    setsize = options.setsize
     init = run_init(tex_path, binary, setsize)
-    animate = _run_probcli(
-        binary,
-        tex_path,
-        ["-animate", str(steps), "-p", "DEFAULT_SETSIZE", str(setsize), _COVERAGE],
-    )
+    animate = _run_probcli(binary, tex_path, _animate_args(options))
     coverage = animate.coverage()
 
     return ProbReport(
@@ -127,23 +135,17 @@ def run_animate(
 def run_model_check(
     tex_path: Path,
     binary: Path,
-    setsize: int = 2,
-    max_ops: int = 1000,
-    timeout_ms: int = 30000,
+    options: ProbOptions = _DEFAULT_PROB,
 ) -> ProbReport:
     """Run probcli -model_check and return a partial report."""
-    init = run_init(tex_path, binary, setsize)
-    checked = _run_probcli(
-        binary,
-        tex_path,
-        _model_check_args(setsize, max_ops, timeout_ms),
-    )
+    init = run_init(tex_path, binary, options.setsize)
+    checked = _run_probcli(binary, tex_path, _model_check_args(options))
     coverage = checked.coverage()
 
     return ProbReport(
         timestamp=datetime.now(UTC).isoformat(),
         probcli_version=init.version,
-        setsize=setsize,
+        setsize=options.setsize,
         checks=[init.check("init"), checked.check("model_check"), coverage.check()],
         operations=list(coverage.operations),
         counter_example=checked.counter_example(),
@@ -155,11 +157,10 @@ def run_model_check(
 def run_full_suite(
     tex_path: Path,
     binary: Path,
-    setsize: int = 2,
-    max_ops: int = 1000,
-    timeout_ms: int = 30000,
+    options: ProbOptions = _DEFAULT_PROB,
 ) -> ProbReport:
     """Run all five probcli checks and return a complete report."""
+    setsize = options.setsize
     init = run_init(tex_path, binary, setsize)
     animate = _run_probcli(
         binary,
@@ -168,11 +169,7 @@ def run_full_suite(
     )
     cbc_assert = _run_probcli(binary, tex_path, ["-cbc_assertions"])
     cbc_dead = _run_probcli(binary, tex_path, ["-cbc_deadlock"])
-    checked = _run_probcli(
-        binary,
-        tex_path,
-        _model_check_args(setsize, max_ops, timeout_ms),
-    )
+    checked = _run_probcli(binary, tex_path, _model_check_args(options))
 
     # The exhaustive model check is the run that decides coverage: it explores
     # the whole reachable state space, so an operation it never fired is one no

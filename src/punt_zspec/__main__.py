@@ -12,8 +12,14 @@ import typer
 from punt_zspec import __version__
 
 if TYPE_CHECKING:
-    from punt_zspec.commands.result import CommandResult
-    from punt_zspec.types import Collection, EnablementReport, SpecModel, SpecReports
+    from punt_zspec.commands.result import CommandResult, JsonObject
+    from punt_zspec.types import (
+        Collection,
+        EnablementReport,
+        ProbReport,
+        SpecModel,
+        SpecReports,
+    )
 
 app = typer.Typer(
     name="z-spec",
@@ -64,6 +70,34 @@ def _read_report(report: str) -> str:
         raise typer.Exit(1) from exc
 
 
+def _unwrap[PayloadT: JsonObject](result: CommandResult[PayloadT]) -> PayloadT:
+    """Return a command's payload, or print its failure and exit 1.
+
+    Every verb rendered this the same way and worded it four different ways —
+    with the hint, without it, with a trailing period, without the ``error:``
+    prefix — so which remedy a user was offered depended on which verb had
+    failed. One renderer, one wording, and a new verb inherits it.
+    """
+    error = result.error
+    if error is None:
+        return result.unwrap()
+    hint = f" {error.hint}" if error.hint else ""
+    typer.echo(f"error: {error.message}.{hint}", err=True)
+    raise typer.Exit(1)
+
+
+def _echo_prob_report(report: ProbReport) -> None:
+    """Print a probcli report and exit 1 when it is not ok.
+
+    ``ok`` is decided in the engine, so all three probcli verbs answer with the
+    same document and the same exit status; only the run that produced it
+    differs.
+    """
+    typer.echo(json.dumps(report.to_dict(), indent=2))
+    if not report.ok:
+        raise typer.Exit(1)
+
+
 @app.command()
 def check(
     file: Annotated[Path, _TEX_ARG],
@@ -71,13 +105,7 @@ def check(
     """Type-check a Z specification with fuzz."""
     from punt_zspec.commands.check import CheckCommand
 
-    result = CheckCommand().run(file)
-    err = result.error
-    if err is not None:
-        suffix = f" {err.hint}" if err.hint else ""
-        typer.echo(f"error: {err.message}.{suffix}", err=True)
-        raise typer.Exit(1)
-    fuzz = result.unwrap()
+    fuzz = _unwrap(CheckCommand().run(file))
     if fuzz.ok:
         typer.echo(f"fuzz: {file.name} OK")
         return
@@ -94,25 +122,22 @@ def test(
         int, typer.Option("--setsize", "-s", help="Default set size")
     ] = 2,
     max_ops: Annotated[int, typer.Option("--max-ops", help="Max operations")] = 1000,
+    max_inits: Annotated[
+        int, typer.Option("--max-inits", help="Max initialisations")
+    ] = 50,
     timeout: Annotated[
         int, typer.Option("--timeout", "-t", help="Timeout in ms")
     ] = 30000,
 ) -> None:
     """Run full probcli test suite and save report."""
-    from punt_zspec.commands.options import ProbOptions
     from punt_zspec.commands.test import TestCommand
+    from punt_zspec.options import ProbOptions
 
-    options = ProbOptions(setsize=setsize, max_ops=max_ops, timeout_ms=timeout)
-    result = TestCommand().run(file, options)
-    err = result.error
-    if err is not None:
-        suffix = f" {err.hint}" if err.hint else ""
-        typer.echo(f"error: {err.message}.{suffix}", err=True)
-        raise typer.Exit(1)
-    report = result.unwrap()
-    typer.echo(json.dumps(report.to_dict(), indent=2))
-    if not report.ok:
-        raise typer.Exit(1)
+    options = ProbOptions(
+        setsize=setsize, max_ops=max_ops, max_inits=max_inits, timeout_ms=timeout
+    )
+    report = _unwrap(TestCommand().run(file, options))
+    _echo_prob_report(report)
 
 
 @app.command()
@@ -125,18 +150,11 @@ def animate(
 ) -> None:
     """Animate a Z specification with probcli."""
     from punt_zspec.commands.animate import AnimateCommand
-    from punt_zspec.commands.options import AnimateOptions
+    from punt_zspec.options import AnimateOptions
 
-    result = AnimateCommand().run(file, AnimateOptions(steps=steps, setsize=setsize))
-    err = result.error
-    if err is not None:
-        suffix = f" {err.hint}" if err.hint else ""
-        typer.echo(f"error: {err.message}.{suffix}", err=True)
-        raise typer.Exit(1)
-    report = result.unwrap()
-    typer.echo(json.dumps(report.to_dict(), indent=2))
-    if not report.ok:
-        raise typer.Exit(1)
+    options = AnimateOptions(steps=steps, setsize=setsize)
+    report = _unwrap(AnimateCommand().run(file, options))
+    _echo_prob_report(report)
 
 
 @app.command(name="model-check")
@@ -146,25 +164,22 @@ def model_check(
         int, typer.Option("--setsize", "-s", help="Default set size")
     ] = 2,
     max_ops: Annotated[int, typer.Option("--max-ops", help="Max operations")] = 1000,
+    max_inits: Annotated[
+        int, typer.Option("--max-inits", help="Max initialisations")
+    ] = 50,
     timeout: Annotated[
         int, typer.Option("--timeout", "-t", help="Timeout in ms")
     ] = 30000,
 ) -> None:
     """Model-check a Z specification with probcli."""
     from punt_zspec.commands.model_check import ModelCheckCommand
-    from punt_zspec.commands.options import ProbOptions
+    from punt_zspec.options import ProbOptions
 
-    options = ProbOptions(setsize=setsize, max_ops=max_ops, timeout_ms=timeout)
-    result = ModelCheckCommand().run(file, options)
-    err = result.error
-    if err is not None:
-        suffix = f" {err.hint}" if err.hint else ""
-        typer.echo(f"error: {err.message}.{suffix}", err=True)
-        raise typer.Exit(1)
-    report = result.unwrap()
-    typer.echo(json.dumps(report.to_dict(), indent=2))
-    if not report.ok:
-        raise typer.Exit(1)
+    options = ProbOptions(
+        setsize=setsize, max_ops=max_ops, max_inits=max_inits, timeout_ms=timeout
+    )
+    report = _unwrap(ModelCheckCommand().run(file, options))
+    _echo_prob_report(report)
 
 
 @app.command()
@@ -174,12 +189,8 @@ def report(
     """Load and display an existing report."""
     from punt_zspec.commands.report import ReportCommand
 
-    result = ReportCommand().run(file)
-    err = result.error
-    if err is not None:
-        typer.echo(err.message, err=True)
-        raise typer.Exit(1)
-    typer.echo(json.dumps(result.unwrap().to_dict(), indent=2))
+    loaded = _unwrap(ReportCommand().run(file))
+    typer.echo(json.dumps(loaded.to_dict(), indent=2))
 
 
 @app.command()
@@ -191,12 +202,7 @@ def partition(
     from punt_zspec.commands.partition import PartitionCommand
 
     raw = _read_report(report)
-    result = PartitionCommand().run(file, raw)
-    err = result.error
-    if err is not None:
-        typer.echo(f"error: {err.message}", err=True)
-        raise typer.Exit(1)
-    typer.echo(str(result.unwrap().path))
+    typer.echo(str(_unwrap(PartitionCommand().run(file, raw)).path))
 
 
 @app.command()
@@ -208,12 +214,7 @@ def audit(
     from punt_zspec.commands.audit import AuditCommand
 
     raw = _read_report(report)
-    result = AuditCommand().run(file, raw)
-    err = result.error
-    if err is not None:
-        typer.echo(f"error: {err.message}", err=True)
-        raise typer.Exit(1)
-    typer.echo(str(result.unwrap().path))
+    typer.echo(str(_unwrap(AuditCommand().run(file, raw)).path))
 
 
 @app.command()
@@ -236,10 +237,7 @@ def show(
         )
 
     result = ShowCommand(build=build, display=LuxDisplay()).run(file)
-    err = result.error
-    if err is not None:
-        typer.echo(f"error: {err.message}", err=True)
-        raise typer.Exit(1)
+    _unwrap(result)
     typer.echo(result.to_json())
 
 
@@ -256,10 +254,7 @@ def browse(
         return build_browser_scene(collection, specs)
 
     result = BrowseCommand(build=build, display=LuxDisplay()).run(manifest)
-    err = result.error
-    if err is not None:
-        typer.echo(f"error: {err.message}", err=True)
-        raise typer.Exit(1)
+    _unwrap(result)
     typer.echo(result.to_json())
 
 
@@ -282,10 +277,7 @@ def pick(
 
     # build_spec_picker matches PickerSceneBuilder(specs, root) — pass it directly.
     result = PickerCommand(build=build_spec_picker, display=LuxDisplay()).run(directory)
-    err = result.error
-    if err is not None:
-        typer.echo(f"error: {err.message}", err=True)
-        raise typer.Exit(1)
+    _unwrap(result)
     typer.echo(result.to_json())
 
 
@@ -319,11 +311,7 @@ def _echo_enablement(result: CommandResult[EnablementReport]) -> None:
     Shared by both verbs so either renders identically (§2.14); the report
     owns the wording.
     """
-    err = result.error
-    if err is not None:
-        typer.echo(f"error: {err.message}. {err.hint}", err=True)
-        raise typer.Exit(1)
-    typer.echo(result.unwrap().render())
+    typer.echo(_unwrap(result).render())
 
 
 @app.command()

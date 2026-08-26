@@ -106,6 +106,7 @@ def test(
     file: str,
     setsize: int = 2,
     max_ops: int = 1000,
+    max_inits: int = 50,
     timeout: int = 30000,
 ) -> str:
     """Run full probcli test suite and save report.
@@ -114,15 +115,20 @@ def test(
         file: Path to the .tex Z specification file.
         setsize: Default set size for model checking.
         max_ops: Maximum operations to explore.
+        max_inits: Maximum initialisations to explore. probcli's own default
+            of 4 caps a specification whose Init is more nondeterministic than
+            that, and the run then reports model_check_incomplete.
         timeout: Timeout in milliseconds.
 
     Returns:
         JSON report with all check results.
     """
-    from punt_zspec.commands.options import ProbOptions
     from punt_zspec.commands.test import TestCommand
+    from punt_zspec.options import ProbOptions
 
-    options = ProbOptions(setsize=setsize, max_ops=max_ops, timeout_ms=timeout)
+    options = ProbOptions(
+        setsize=setsize, max_ops=max_ops, max_inits=max_inits, timeout_ms=timeout
+    )
     return TestCommand().run(Path(file), options).to_json()
 
 
@@ -140,7 +146,7 @@ def animate(file: str, steps: int = 20, setsize: int = 2) -> str:
         JSON report with animation results.
     """
     from punt_zspec.commands.animate import AnimateCommand
-    from punt_zspec.commands.options import AnimateOptions
+    from punt_zspec.options import AnimateOptions
 
     options = AnimateOptions(steps=steps, setsize=setsize)
     return AnimateCommand().run(Path(file), options).to_json()
@@ -152,6 +158,7 @@ def model_check(
     file: str,
     setsize: int = 2,
     max_ops: int = 1000,
+    max_inits: int = 50,
     timeout: int = 30000,
 ) -> str:
     """Model-check a Z specification with probcli.
@@ -160,15 +167,20 @@ def model_check(
         file: Path to the .tex Z specification file.
         setsize: Default set size for model checking.
         max_ops: Maximum operations to explore.
+        max_inits: Maximum initialisations to explore. probcli's own default
+            of 4 caps a specification whose Init is more nondeterministic than
+            that, and the run then reports model_check_incomplete.
         timeout: Timeout in milliseconds.
 
     Returns:
         JSON report with model checking results.
     """
     from punt_zspec.commands.model_check import ModelCheckCommand
-    from punt_zspec.commands.options import ProbOptions
+    from punt_zspec.options import ProbOptions
 
-    options = ProbOptions(setsize=setsize, max_ops=max_ops, timeout_ms=timeout)
+    options = ProbOptions(
+        setsize=setsize, max_ops=max_ops, max_inits=max_inits, timeout_ms=timeout
+    )
     return ModelCheckCommand().run(Path(file), options).to_json()
 
 

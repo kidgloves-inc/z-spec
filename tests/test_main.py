@@ -4,17 +4,31 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import pytest
 from typer.testing import CliRunner
 
 from punt_zspec.__main__ import app
+from punt_zspec.commands.result import CommandResult
 from punt_zspec.commands.show import DisplayError
+from punt_zspec.types import ProbReport
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
 _RUNNER = CliRunner()
+
+_EMPTY_REPORT = ProbReport(
+    timestamp="2020-01-01T00:00:00+00:00",
+    probcli_version="1.0.0",
+    setsize=2,
+    checks=[],
+    operations=[],
+    counter_example=None,
+    states_analysed=0,
+    transitions_fired=0,
+)
 
 _VALID_PARTITION = '{"operations": []}'
 _VALID_AUDIT = '{"constraints": [], "uncovered": []}'
@@ -222,3 +236,41 @@ def test_enable_outside_a_repository_is_a_clean_error(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "error: not inside a git repository" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+# ---------------------------------------------------------------------------
+# the probcli tuning knobs reach the engine from the CLI surface
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("verb", ["test", "model-check"])
+def test_probcli_bounds_reach_the_command(verb: str, spec: Path) -> None:
+    """Both probcli verbs offer the same four bounds and drop none of them."""
+    from punt_zspec.options import ProbOptions
+
+    seen: list[ProbOptions] = []
+
+    class _Recorder:
+        def run(self, _spec: Path, options: ProbOptions) -> object:
+            seen.append(options)
+            return CommandResult.ok(_EMPTY_REPORT)
+
+    target = "test.TestCommand" if verb == "test" else "model_check.ModelCheckCommand"
+    with patch(f"punt_zspec.commands.{target}", _Recorder):
+        _RUNNER.invoke(
+            app,
+            [
+                verb,
+                str(spec),
+                "--setsize",
+                "3",
+                "--max-ops",
+                "77",
+                "--max-inits",
+                "11",
+                "--timeout",
+                "4200",
+            ],
+        )
+
+    assert seen == [ProbOptions(setsize=3, max_ops=77, max_inits=11, timeout_ms=4200)]

@@ -23,9 +23,9 @@ Parse arguments:
 
 `-a` and `-v` are not parameters of the `test` tool. `run_full_suite`
 animates a fixed 20 steps internally — custom step counts are the separate
-`animate` capability. The tool's `max_ops` (default 1000) bounds
-model-checking only, and stays at the default; `-v` merely changes how this
-command renders the returned JSON.
+`animate` capability. The tool's `max_ops` (default 1000) and
+`max_inits` (default 50) bound model-checking only, and stay at the
+defaults; `-v` merely changes how this command renders the returned JSON.
 
 ## Process
 
@@ -37,8 +37,8 @@ If no file specified, look in `docs/` for `.tex` files.
 ### 2. Verify
 
 Call `mcp__plugin_z-spec_zspec__test` with `file`, plus `setsize` from `-s`.
-Leave `max_ops` and `timeout` at the tool defaults — they are not wired to
-flags. `-v` is the verbose flag (see step 3), not a tool argument.
+Leave `max_ops`, `max_inits` and `timeout` at the tool defaults — they are
+not wired to flags. `-v` is the verbose flag (see step 3), not a tool argument.
 
 The tool runs the five checks — parse-and-init, animation, CBC assertions,
 CBC deadlock, model check — and returns:
